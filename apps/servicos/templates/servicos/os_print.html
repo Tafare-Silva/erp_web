@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>{% if modelo == 'orcamento' %}Orçamento{% else %}Ordem de Serviço{% endif %} {{ ordem.numero }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #111827; margin: 0; padding: 20px; background: #fff; }
+        h1, h2, h3, p { margin: 0; }
+        .no-print { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; padding-bottom: 12px; border-bottom: 1px dashed #cbd5e1; }
+        .no-print button, .no-print a { display:inline-block; padding:8px 14px; border:1px solid #cbd5e1; background:#fff; border-radius:6px; cursor:pointer; font-size:12px; text-decoration:none; color:#1f2937; font-weight:600; }
+        .no-print button.primary { background:#2563eb; color:#fff; border-color:#2563eb; }
+        .no-print a.active { background:#eff6ff; border-color:#2563eb; color:#1d4ed8; }
+        .header { display:flex; justify-content:space-between; gap:16px; border-bottom:2px solid #1f2937; padding-bottom:10px; margin-bottom:14px; }
+        .brand { display:flex; gap:12px; align-items:center; }
+        .brand img { max-height:56px; max-width:130px; object-fit:contain; }
+        .brand-name { font-size:16px; font-weight:bold; }
+        .muted { color:#6b7280; font-size:11px; }
+        .doc-title { text-align:right; }
+        .doc-title h1 { font-size:17px; letter-spacing:.02em; }
+        .box { border:1px solid #d1d5db; border-radius:6px; padding:10px; margin-bottom:12px; }
+        .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        .grid-3 { display:grid; grid-template-columns:1.2fr 1.2fr 1fr; gap:12px; }
+        .label { font-size:9px; text-transform:uppercase; letter-spacing:.05em; color:#6b7280; margin-bottom:2px; font-weight:bold; }
+        .value { white-space: pre-line; line-height: 1.4; }
+        .section-title { font-size:11px; font-weight:bold; text-transform:uppercase; letter-spacing:.04em; background:#f3f4f6; padding:6px 8px; border:1px solid #d1d5db; border-bottom:none; border-radius:4px 4px 0 0; color:#1f2937; }
+        table { width:100%; border-collapse:collapse; margin-bottom:12px; border:1px solid #d1d5db; }
+        th, td { border-bottom:1px solid #e5e7eb; padding:6px 8px; text-align:left; vertical-align:top; }
+        th { font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:#4b5563; background:#f9fafb; border-bottom:1px solid #cbd5e1; }
+        tfoot td { background:#f9fafb; font-weight:bold; border-top:1px solid #cbd5e1; }
+        .right { text-align:right; }
+        .center { text-align:center; }
+        .totals-wrap { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-top:8px; }
+        .obs-box { flex:1; border:1px solid #d1d5db; border-radius:6px; padding:10px; min-height:84px; }
+        .totals { width:290px; border:1px solid #1f2937; border-radius:6px; padding:10px 12px; background:#f9fafb; }
+        .totals .row { display:flex; justify-content:space-between; padding:4px 0; font-size:12px; }
+        .totals .row.desc { color:#b91c1c; }
+        .totals .row.total { border-top:2px solid #1f2937; margin-top:6px; padding-top:8px; font-size:15px; font-weight:bold; color:#111827; }
+        .signature { margin-top:48px; display:flex; gap:36px; }
+        .signature div { flex:1; border-top:1px solid #4b5563; padding-top:5px; text-align:center; font-size:10px; color:#374151; }
+        .footer { margin-top:20px; border-top:1px solid #e5e7eb; padding-top:6px; font-size:10px; color:#6b7280; display:flex; justify-content:space-between; }
+        @media print {
+            body { padding:0; }
+            .no-print { display:none; }
+            .box, table, .totals, .obs-box { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <button class="primary" onclick="window.print()">Imprimir / Salvar PDF</button>
+        <a href="{% url 'servicos:os_print' ordem.pk_chave 'os' %}" class="{% if modelo != 'orcamento' %}active{% endif %}">Ordem de Serviço</a>
+        <a href="{% url 'servicos:os_print' ordem.pk_chave 'orcamento' %}" class="{% if modelo == 'orcamento' %}active{% endif %}">Orçamento</a>
+        <a href="{% url 'servicos:os_detail' ordem.pk_chave %}">Voltar à OS</a>
+    </div>
+
+    <!-- Cabeçalho -->
+    <div class="header">
+        <div class="brand">
+            {% if empresa and empresa.logo_fundo %}<img src="{{ empresa.logo_fundo.url }}" alt="Logo">{% endif %}
+            <div>
+                <p class="brand-name">{% if empresa %}{{ empresa.nome_fantasia|default:empresa.pessoa.nome }}{% else %}Empresa{% endif %}</p>
+                {% if empresa %}
+                <p class="muted">CNPJ: {{ empresa.pessoa.cpf_cnpj|default:"—" }}</p>
+                <p class="muted">{{ empresa.endereco }}{% if empresa.cidade %} · {{ empresa.cidade }}{% endif %}</p>
+                <p class="muted">{{ empresa.telefone }}</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>{% if modelo == 'orcamento' %}ORÇAMENTO DE SERVIÇO{% else %}ORDEM DE SERVIÇO{% endif %}</h1>
+            <p style="font-size:15px; margin-top:2px;"><strong>{{ ordem.numero }}</strong></p>
+            <p class="muted">Abertura: {{ ordem.data_abertura|date:"d/m/Y H:i" }}</p>
+            <p class="muted">Status: <strong>{{ ordem.get_situacao_display }}</strong></p>
+        </div>
+    </div>
+
+    <!-- Dados Cliente / Veículo ou Equipamento / Atendimento -->
+    <div class="box">
+        <div class="grid-3">
+            <div>
+                <p class="label">Cliente</p>
+                <p><strong>{{ ordem.cliente_nome }}</strong></p>
+                {% if ordem.pessoa %}
+                <p class="muted">{{ ordem.pessoa.cpf_cnpj|default:"" }}</p>
+                <p class="muted">{{ ordem.pessoa.celular_principal|default:ordem.pessoa.telefone_fixo|default:"" }}</p>
+                {% endif %}
+            </div>
+            <div>
+                <p class="label">{% if ordem.equipamento_tipo == 'VEICULO' %}Veículo{% else %}Equipamento{% endif %}</p>
+                <p><strong>{{ ordem.equipamento_descricao }}</strong></p>
+                {% if ordem.placa %}<p class="muted">Placa: <strong>{{ ordem.placa }}</strong>{% if ordem.ano_veiculo %} · Ano: {{ ordem.ano_veiculo }}{% endif %}{% if ordem.km_entrada %} · KM: {{ ordem.km_entrada }}{% endif %}</p>{% endif %}
+                {% if ordem.numero_serie %}<p class="muted">Nº Série: {{ ordem.numero_serie }}</p>{% endif %}
+                {% if ordem.acessorios %}<p class="muted">Acessórios: {{ ordem.acessorios }}</p>{% endif %}
+            </div>
+            <div>
+                <p class="label">Atendimento</p>
+                <p>Técnico: {{ ordem.tecnico.nome|default:"—" }}</p>
+                <p class="muted">Previsão: {{ ordem.data_previsao|date:"d/m/Y"|default:"—" }}</p>
+                {% if ordem.data_conclusao %}<p class="muted">Concluída: {{ ordem.data_conclusao|date:"d/m/Y" }}</p>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Defeito e Diagnóstico/Solução -->
+    <div class="box">
+        <div class="grid-2">
+            <div>
+                <p class="label">Defeito Relatado / Solicitação</p>
+                <p class="value">{{ ordem.defeito_relatado|default:"—" }}</p>
+            </div>
+            <div>
+                <p class="label">Diagnóstico / Serviço Executado</p>
+                <p class="value">{{ ordem.solucao|default:ordem.diagnostico|default:"—" }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Produtos / Peças -->
+    {% if itens_produtos %}
+    <div class="section-title">Produtos / Peças</div>
+    <table>
+        <thead>
+            <tr>
+                <th style="width:48%;">Descrição</th>
+                <th class="center" style="width:12%;">Qtd.</th>
+                <th class="right" style="width:14%;">Valor Unit.</th>
+                <th class="right" style="width:12%;">Desc.</th>
+                <th class="right" style="width:14%;">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in itens_produtos %}
+            <tr>
+                <td>{{ item.descricao }}</td>
+                <td class="center">{{ item.quantidade|floatformat:2 }}</td>
+                <td class="right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                <td class="right">{% if item.vr_desconto > 0 %}R$ {{ item.vr_desconto|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td class="right">R$ {{ item.vr_total|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="4" class="right">Subtotal de Peças (Produtos)</td>
+                <td class="right">R$ {{ ordem.total_pecas|floatformat:2 }}</td>
+            </tr>
+        </tfoot>
+    </table>
+    {% endif %}
+
+    <!-- Serviços / Mão de Obra -->
+    {% if itens_servicos %}
+    <div class="section-title">Serviços / Mão de Obra</div>
+    <table>
+        <thead>
+            <tr>
+                <th style="width:48%;">Descrição do Serviço</th>
+                <th class="center" style="width:12%;">Qtd.</th>
+                <th class="right" style="width:14%;">Valor Unit.</th>
+                <th class="right" style="width:12%;">Desc.</th>
+                <th class="right" style="width:14%;">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in itens_servicos %}
+            <tr>
+                <td>{{ item.descricao }}</td>
+                <td class="center">{{ item.quantidade|floatformat:2 }}</td>
+                <td class="right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                <td class="right">{% if item.vr_desconto > 0 %}R$ {{ item.vr_desconto|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td class="right">R$ {{ item.vr_total|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="4" class="right">Subtotal de Serviços (Mão de Obra)</td>
+                <td class="right">R$ {{ ordem.total_servicos|floatformat:2 }}</td>
+            </tr>
+        </tfoot>
+    </table>
+    {% endif %}
+
+    <!-- Observações + Resumo Financeiro Separado -->
+    <div class="totals-wrap">
+        <div class="obs-box">
+            <p class="label">Observações</p>
+            <p class="value" style="margin-top:4px;">{{ ordem.observacoes|default:"—" }}</p>
+        </div>
+        <div class="totals">
+            <div class="row">
+                <span>Total de Peças (Produtos):</span>
+                <strong>R$ {{ ordem.total_pecas|floatformat:2 }}</strong>
+            </div>
+            <div class="row">
+                <span>Total de Serviços (Mão de Obra):</span>
+                <strong>R$ {{ ordem.total_servicos|floatformat:2 }}</strong>
+            </div>
+            {% if ordem.desconto_total > 0 %}
+            <div class="row desc">
+                <span>Desconto Geral:</span>
+                <strong>- R$ {{ ordem.desconto_total|floatformat:2 }}</strong>
+            </div>
+            {% endif %}
+            <div class="row total">
+                <span>TOTAL GERAL:</span>
+                <span>R$ {{ ordem.total_cliente|floatformat:2 }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assinaturas -->
+    <div class="signature">
+        <div>{% if empresa %}{{ empresa.nome_fantasia|default:empresa.pessoa.nome }}{% else %}Responsável / Oficina{% endif %}</div>
+        <div>{{ ordem.cliente_nome }} (Assinatura do Cliente)</div>
+    </div>
+
+    <div class="footer">
+        <span>Documento gerado pelo ERP · OS {{ ordem.numero }}</span>
+        <span>Impresso em {% now "d/m/Y H:i" %}</span>
+    </div>
+</body>
+</html>

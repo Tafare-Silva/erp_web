@@ -1,0 +1,335 @@
+{% extends 'base.html' %}
+{% block title %}OS {{ ordem.numero }}{% endblock %}
+{% block page_title %}Ordem de Serviço {{ ordem.numero }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Cabeçalho e Ações Rápidas -->
+    <div class="bg-white rounded-xl shadow-sm border p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1">
+            <div class="flex items-center gap-3">
+                <h2 class="text-xl font-bold text-gray-900">{{ ordem.numero }}</h2>
+                <span class="px-3 py-1 rounded-full text-xs font-bold
+                    {% if ordem.situacao == 'CONCLUIDA' or ordem.situacao == 'ENTREGUE' %}bg-emerald-100 text-emerald-800
+                    {% elif ordem.situacao == 'CANCELADA' %}bg-red-100 text-red-800
+                    {% elif ordem.situacao == 'EM_REPARO' or ordem.situacao == 'APROVADA' %}bg-amber-100 text-amber-800
+                    {% else %}bg-blue-100 text-blue-800{% endif %}">
+                    {{ ordem.get_situacao_display }}
+                </span>
+                {% if ordem.esta_faturada %}
+                <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                    <i class="fas fa-check-double mr-1"></i>Faturada
+                </span>
+                {% endif %}
+            </div>
+            <p class="text-xs text-gray-500">
+                Aberta em {{ ordem.data_abertura|date:"d/m/Y H:i" }}
+                {% if ordem.data_previsao %} · Previsão: {{ ordem.data_previsao|date:"d/m/Y" }}{% endif %}
+                {% if ordem.tecnico %} · Técnico: {{ ordem.tecnico.nome }}{% endif %}
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Alteração rápida de status -->
+            <form method="post" action="{% url 'servicos:os_mudar_status' ordem.pk_chave %}" class="flex items-center gap-1">
+                {% csrf_token %}
+                <select name="situacao" onchange="this.form.submit()"
+                        class="px-2.5 py-2 text-xs font-semibold border rounded-lg bg-gray-50">
+                    {% for cod, label in situacoes %}
+                    <option value="{{ cod }}" {% if ordem.situacao == cod %}selected{% endif %}>Status: {{ label }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+
+            {% if pode_editar %}
+            <a href="{% url 'servicos:os_update' ordem.pk_chave %}"
+               class="px-3.5 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <i class="fas fa-edit mr-1"></i>Editar / Itens
+            </a>
+            {% endif %}
+
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+               class="px-3.5 py-2 text-xs font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
+                <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+            </a>
+
+            <a href="{% url 'servicos:os_print' ordem.pk_chave 'os' %}" target="_blank"
+               class="px-3.5 py-2 text-xs font-semibold border rounded-lg text-gray-700 hover:bg-gray-50">
+                <i class="fas fa-print mr-1"></i>Imprimir OS
+            </a>
+
+            <a href="{% url 'servicos:os_list' %}"
+               class="px-3 py-2 text-xs border rounded-lg text-gray-600 hover:bg-gray-50">Voltar</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Coluna Principal -->
+        <div class="lg:col-span-2 space-y-5">
+            <!-- Cliente & Objeto -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <h3 class="text-xs font-bold uppercase text-gray-400 mb-1">Cliente</h3>
+                    <p class="font-bold text-gray-900">{{ ordem.cliente_nome }}</p>
+                    {% if ordem.pessoa %}
+                    <p class="text-xs text-gray-600">{{ ordem.pessoa.cpf_cnpj|default:"" }}</p>
+                    <p class="text-xs text-gray-600">{{ ordem.pessoa.celular_principal|default:ordem.pessoa.telefone_fixo|default:"" }}</p>
+                    {% endif %}
+                </div>
+                <div>
+                    <h3 class="text-xs font-bold uppercase text-gray-400 mb-1">
+                        {% if ordem.equipamento_tipo == 'VEICULO' %}Veículo{% else %}Equipamento{% endif %}
+                    </h3>
+                    <p class="font-bold text-gray-900">{{ ordem.equipamento_descricao }}</p>
+                    <p class="text-xs text-gray-600">
+                        {% if ordem.placa %}Placa: <strong class="font-mono">{{ ordem.placa }}</strong>{% endif %}
+                        {% if ordem.ano_veiculo %} · Ano: {{ ordem.ano_veiculo }}{% endif %}
+                        {% if ordem.km_entrada %} · KM: {{ ordem.km_entrada }}{% endif %}
+                        {% if ordem.numero_serie %} · S/N: {{ ordem.numero_serie }}{% endif %}
+                    </p>
+                    {% if ordem.acessorios %}
+                    <p class="text-xs text-gray-500 mt-1">Acessórios: {{ ordem.acessorios }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Defeito e Solução -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <div>
+                    <h3 class="text-xs font-bold uppercase text-gray-400 mb-1">Defeito Relatado / Solicitação</h3>
+                    <p class="text-sm text-gray-800 whitespace-pre-line">{{ ordem.defeito_relatado }}</p>
+                </div>
+                {% if ordem.solucao or ordem.diagnostico %}
+                <div class="pt-3 border-t">
+                    <h3 class="text-xs font-bold uppercase text-gray-400 mb-1">Diagnóstico / Serviço Executado</h3>
+                    <p class="text-sm text-gray-800 whitespace-pre-line">{{ ordem.solucao|default:ordem.diagnostico }}</p>
+                </div>
+                {% endif %}
+                {% if ordem.observacoes %}
+                <div class="pt-3 border-t">
+                    <h3 class="text-xs font-bold uppercase text-gray-400 mb-1">Observações</h3>
+                    <p class="text-sm text-gray-600 whitespace-pre-line">{{ ordem.observacoes }}</p>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Itens (Peças e Serviços) -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-gray-800">Produtos (Peças) e Serviços</h3>
+                    {% if pode_editar and not ordem.esta_faturada %}
+                    <a href="{% url 'servicos:os_update' ordem.pk_chave %}" class="text-xs text-blue-600 font-semibold hover:underline">
+                        + Adicionar / Editar itens
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                            <tr>
+                                <th class="px-3 py-2 text-left">Tipo</th>
+                                <th class="px-3 py-2 text-left">Descrição</th>
+                                <th class="px-3 py-2 text-center">Qtd</th>
+                                <th class="px-3 py-2 text-right">Unit.</th>
+                                <th class="px-3 py-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            {% for item in itens %}
+                            <tr>
+                                <td class="px-3 py-2">
+                                    <span class="px-2 py-0.5 rounded text-xs font-semibold
+                                        {% if item.tipo == 'PECA' %}bg-blue-100 text-blue-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                                        {% if item.tipo == 'PECA' %}Peça{% else %}Serviço{% endif %}
+                                    </span>
+                                </td>
+                                <td class="px-3 py-2 font-medium text-gray-800">{{ item.descricao }}</td>
+                                <td class="px-3 py-2 text-center">{{ item.quantidade|floatformat:2 }}</td>
+                                <td class="px-3 py-2 text-right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                                <td class="px-3 py-2 text-right font-semibold">R$ {{ item.vr_total|floatformat:2 }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="px-3 py-6 text-center text-gray-400">Nenhum produto ou serviço lançado.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pt-3 border-t flex flex-wrap justify-end gap-6 text-sm">
+                    <span>Peças: <strong>R$ {{ ordem.total_pecas|floatformat:2 }}</strong></span>
+                    <span>Serviços: <strong>R$ {{ ordem.total_servicos|floatformat:2 }}</strong></span>
+                    {% if ordem.desconto_total > 0 %}
+                    <span class="text-red-600">Desconto: <strong>- R$ {{ ordem.desconto_total|floatformat:2 }}</strong></span>
+                    {% endif %}
+                    <span class="text-base font-bold text-blue-700">Total: R$ {{ ordem.total_cliente|floatformat:2 }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Coluna Lateral: Faturamento, NF-e/NFC-e, Histórico -->
+        <div class="space-y-5">
+            <!-- Card Faturamento em 1 clique -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <h3 class="text-sm font-bold text-gray-800 border-b pb-2">
+                    <i class="fas fa-cash-register text-emerald-600 mr-2"></i>Faturamento e Fiscal
+                </h3>
+
+                {% if ordem.esta_faturada %}
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-900 space-y-1">
+                    <p class="font-bold"><i class="fas fa-check-circle mr-1"></i>OS Faturada!</p>
+                    <p>Venda gerada: <strong>#{{ ordem.movimentacao_faturamento_id }}</strong></p>
+                    {% if ordem.faturada_em %}<p>Em: {{ ordem.faturada_em|date:"d/m/Y H:i" }}</p>{% endif %}
+                </div>
+
+                {% if tem_pecas %}
+                <div class="space-y-2 pt-1">
+                    <p class="text-xs text-gray-500">Emitir documento fiscal das peças:</p>
+                    <form method="post" action="{% url 'fiscal:emitir_nfe_da_venda' ordem.movimentacao_faturamento_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="modelo" value="55">
+                        <button type="submit" class="w-full py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                            <i class="fas fa-file-invoice mr-1"></i>Emitir NF-e (Modelo 55)
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'fiscal:emitir_nfe_da_venda' ordem.movimentacao_faturamento_id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="modelo" value="65">
+                        <button type="submit" class="w-full py-2 text-xs font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700">
+                            <i class="fas fa-receipt mr-1"></i>Emitir NFC-e (Modelo 65)
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+
+                {% elif ordem.situacao != 'CANCELADA' %}
+                <form method="post" action="{% url 'servicos:os_faturar' ordem.pk_chave %}" class="space-y-3">
+                    {% csrf_token %}
+                    <p class="text-xs text-gray-500">
+                        Baixa o estoque das peças, gera a Venda e lança <strong>R$ {{ ordem.total_cliente|floatformat:2 }}</strong> no Contas a Receber.
+                    </p>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Forma de Pagamento</label>
+                        <select name="forma_pagamento_id" class="w-full px-2.5 py-1.5 text-xs border rounded-lg">
+                            {% for tp in tipos_pagamento %}
+                            <option value="{{ tp.pk_tipo_pagamento }}">{{ tp.tipo_pagamento }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Parcelas</label>
+                            <input type="number" name="parcelas" value="1" min="1" max="24"
+                                   class="w-full px-2.5 py-1.5 text-xs border rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">1º Vencimento</label>
+                            <input type="date" name="primeiro_vencimento" value="{{ hoje }}"
+                                   class="w-full px-2.5 py-1.5 text-xs border rounded-lg">
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs text-gray-700">
+                        <input type="checkbox" name="ja_pago" value="1" class="rounded">
+                        Marcar como já recebido (à vista)
+                    </label>
+                    <button type="submit"
+                            onclick="return confirm('Confirmar faturamento da OS {{ ordem.numero }}?')"
+                            class="w-full py-2.5 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
+                        <i class="fas fa-check-circle mr-1"></i>Faturar OS Agora
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if tem_servicos %}
+                <div class="border-t pt-3 mt-3 space-y-2">
+                    <p class="text-xs font-bold text-gray-700">
+                        <i class="fas fa-file-contract text-indigo-600 mr-1"></i>NFS-e (Serviços / Mão de Obra)
+                    </p>
+                    {% if nfse_os_ativa %}
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 text-xs space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-semibold text-indigo-900">
+                                {% if nfse_os_ativa.numero_nfse %}NFS-e #{{ nfse_os_ativa.numero_nfse }}{% else %}DPS {{ nfse_os_ativa.serie_dps }}/{{ nfse_os_ativa.numero_dps }}{% endif %}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold
+                                {% if nfse_os_ativa.status == 'AUTORIZADO' %}bg-emerald-100 text-emerald-800
+                                {% elif nfse_os_ativa.status == 'REJEITADO' %}bg-red-100 text-red-800
+                                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                                {{ nfse_os_ativa.get_status_display }}
+                            </span>
+                        </div>
+                        <div class="text-indigo-800">Serviços: <strong>R$ {{ nfse_os_ativa.valor_servicos|floatformat:2 }}</strong></div>
+                        <div class="flex gap-2 pt-1">
+                            <a href="{% url 'fiscal:nfse_detail' nfse_os_ativa.pk %}"
+                               class="flex-1 text-center py-1.5 rounded bg-indigo-600 text-white font-semibold hover:bg-indigo-700">
+                                <i class="fas fa-eye mr-1"></i>Abrir NFS-e
+                            </a>
+                            <a href="{% url 'fiscal:nfse_danfse' nfse_os_ativa.pk %}" target="_blank"
+                               class="flex-1 text-center py-1.5 rounded bg-white border border-indigo-300 text-indigo-700 font-semibold hover:bg-indigo-100">
+                                <i class="fas fa-file-pdf mr-1"></i>DANFSE
+                            </a>
+                        </div>
+                    </div>
+                    {% elif ordem.situacao != 'CANCELADA' %}
+                    <form method="post" action="{% url 'fiscal:nfse_da_os' ordem.pk_chave %}" class="space-y-2">
+                        {% csrf_token %}
+                        {% if servicos_fiscais %}
+                        <div>
+                            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Serviço Fiscal (LC 116)</label>
+                            <select name="servico_fiscal_id" class="w-full px-2 py-1.5 text-xs border rounded-lg">
+                                <option value="">Usar padrão da empresa</option>
+                                {% for sf in servicos_fiscais %}
+                                <option value="{{ sf.pk }}">{{ sf.c_trib_nac }} - {{ sf.descricao|truncatechars:35 }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% endif %}
+                        <button type="submit"
+                                class="w-full py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
+                            <i class="fas fa-file-contract mr-1"></i>Emitir NFS-e Serviços (R$ {{ ordem.total_servicos|floatformat:2 }})
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Histórico do mesmo veículo/equipamento -->
+            {% if historico_objeto %}
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-2">
+                <h3 class="text-sm font-bold text-gray-800 border-b pb-2">
+                    <i class="fas fa-history text-amber-600 mr-2"></i>OS Anteriores
+                </h3>
+                {% for h in historico_objeto %}
+                <a href="{% url 'servicos:os_detail' h.pk_chave %}" class="block p-2 rounded border hover:bg-gray-50 text-xs">
+                    <div class="flex justify-between font-semibold">
+                        <span class="text-blue-700">{{ h.numero }}</span>
+                        <span class="text-gray-500">{{ h.data_abertura|date:"d/m/Y" }}</span>
+                    </div>
+                    <p class="text-gray-600 truncate">{{ h.defeito_relatado }}</p>
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Linha do Tempo -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-2">
+                <h3 class="text-sm font-bold text-gray-800 border-b pb-2">
+                    <i class="fas fa-stream text-gray-500 mr-2"></i>Histórico
+                </h3>
+                <div class="space-y-2 max-h-64 overflow-y-auto text-xs">
+                    {% for ev in eventos %}
+                    <div class="border-l-2 border-blue-200 pl-2.5 py-0.5">
+                        <div class="text-gray-400">{{ ev.data|date:"d/m/Y H:i" }}</div>
+                        <div class="text-gray-700">{{ ev.descricao|default:ev.situacao_nova }}</div>
+                    </div>
+                    {% empty %}
+                    <p class="text-gray-400">Sem registros.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

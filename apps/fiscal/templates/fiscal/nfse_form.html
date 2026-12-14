@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Nova NFS-e Avulsa{% endblock %}
+{% block page_title %}Nova NFS-e (Padrão Nacional){% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <form method="post" class="bg-white rounded-xl shadow-sm border p-6 space-y-4">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Tomador (Cliente) *</label>
+                <select name="tomador" required class="w-full px-3 py-2 text-sm border rounded-lg">
+                    <option value="">-- Selecione o cliente --</option>
+                    {% for c in clientes %}
+                    <option value="{{ c.chave }}">{{ c.nome }} {% if c.cpf_cnpj %}({{ c.cpf_cnpj }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Serviço Fiscal (LC 116 / NBS)</label>
+                <select name="servico_fiscal" class="w-full px-3 py-2 text-sm border rounded-lg">
+                    <option value="">-- Padrão (140101) --</option>
+                    {% for s in servicos %}
+                    <option value="{{ s.pk }}">{{ s.c_trib_nac }} - {{ s.descricao }} (ISS {{ s.aliquota_iss }}%)</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Discriminação do Serviço *</label>
+            <textarea name="discriminacao" rows="4" required
+                      placeholder="Descreva detalhadamente o serviço prestado..."
+                      class="w-full px-3 py-2 text-sm border rounded-lg"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Valor Serviços (R$) *</label>
+                <input type="number" step="0.01" min="0.01" name="valor_servicos" required class="w-full px-3 py-2 text-sm border rounded-lg text-right">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Desconto (R$)</label>
+                <input type="number" step="0.01" min="0" name="valor_desconto" value="0.00" class="w-full px-3 py-2 text-sm border rounded-lg text-right">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Alíquota ISS (%)</label>
+                <input type="number" step="0.01" min="0" max="5" name="aliquota_iss" value="2.00" class="w-full px-3 py-2 text-sm border rounded-lg text-right">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">IBGE Município Prestação</label>
+                <input type="text" name="codigo_municipio_prestacao" maxlength="7"
+                       value="{% if empresa and empresa.cidade_sede %}{{ empresa.cidade_sede.codigo_ibge }}{% else %}4101101{% endif %}"
+                       class="w-full px-3 py-2 text-sm border rounded-lg font-mono">
+            </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" name="iss_retido" value="1" class="rounded">
+            ISS Retido na Fonte pelo Tomador
+        </label>
+
+        <div class="flex justify-end gap-3 pt-3 border-t">
+            <a href="{% url 'fiscal:nfse_list' %}" class="px-4 py-2 text-sm border rounded-lg text-gray-700 hover:bg-gray-50">Cancelar</a>
+            <button type="submit" class="px-5 py-2 text-sm font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <i class="fas fa-save mr-1"></i>Gerar DPS / NFS-e
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}

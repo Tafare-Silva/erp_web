@@ -1,0 +1,305 @@
+{% extends 'base.html' %}
+{% block title %}Orçamento {{ orcamento.numero }}{% endblock %}
+{% block page_title %}Orçamento {{ orcamento.numero }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-6 space-y-5">
+
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+            <div class="flex items-center gap-2">
+                <h1 class="text-2xl font-bold text-slate-800">{{ orcamento.numero }}</h1>
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold
+                    {% if orcamento.situacao == 'APROVADO' %}bg-emerald-100 text-emerald-700
+                    {% elif orcamento.situacao == 'ENVIADO' %}bg-blue-100 text-blue-700
+                    {% elif orcamento.situacao == 'REPROVADO' or orcamento.situacao == 'EXPIRADO' %}bg-red-100 text-red-700
+                    {% elif orcamento.situacao == 'CONVERTIDO' %}bg-purple-100 text-purple-700
+                    {% else %}bg-gray-100 text-gray-700{% endif %}">
+                    {{ orcamento.get_situacao_display }}
+                </span>
+                {% if orcamento.vencido and orcamento.situacao != 'CONVERTIDO' %}
+                <span class="px-2 py-0.5 rounded bg-red-50 text-red-600 text-[10px] font-bold uppercase">vencido</span>
+                {% endif %}
+            </div>
+            <p class="text-sm text-slate-500 mt-1">{{ orcamento.cliente_nome }} · emitido em {{ orcamento.data_emissao|date:"d/m/Y" }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'servicos:orcamento_list' %}" class="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 hover:bg-white">
+                <i class="fas fa-arrow-left mr-1"></i>Voltar
+            </a>
+            {% if pode_editar %}
+            <a href="{% url 'servicos:orcamento_update' orcamento.pk_chave %}" class="px-3 py-2 bg-slate-700 text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
+                <i class="fas fa-edit mr-1"></i>Editar
+            </a>
+            {% endif %}
+            <div class="relative" x-data="{ open: false }">
+                <button @click="open = !open" class="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 hover:bg-white">
+                    <i class="fas fa-print mr-1"></i>Imprimir
+                </button>
+                <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-xl border border-slate-200 py-1 z-30">
+                    <a href="{% url 'servicos:orcamento_print' orcamento.pk_chave 'completa' %}" target="_blank" class="block px-4 py-2 text-sm hover:bg-slate-50">Orçamento completo</a>
+                    <a href="{% url 'servicos:orcamento_print' orcamento.pk_chave 'sem-valores' %}" target="_blank" class="block px-4 py-2 text-sm hover:bg-slate-50">Sem valores</a>
+                    <a href="{% url 'servicos:orcamento_print' orcamento.pk_chave 'resumo' %}" target="_blank" class="block px-4 py-2 text-sm hover:bg-slate-50">Resumo</a>
+                    <a href="{% url 'servicos:orcamento_print' orcamento.pk_chave 'cupom' %}" target="_blank" class="block px-4 py-2 text-sm hover:bg-slate-50">Cupom 80mm</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-5">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800">Itens</h2>
+                    <span class="text-xs text-slate-500">{{ itens|length }} item(ns)</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-gray-500 border-b bg-gray-50">
+                                <th class="px-4 py-3">Descrição</th>
+                                <th class="px-4 py-3 text-right">Qtd.</th>
+                                <th class="px-4 py-3 text-right">Unitário</th>
+                                <th class="px-4 py-3 text-right">Desconto</th>
+                                <th class="px-4 py-3 text-right">Total</th>
+                                <th class="px-4 py-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in itens %}
+                            <tr class="border-b last:border-0">
+                                <td class="px-4 py-3">
+                                    <span class="font-medium text-slate-800">{{ item.descricao }}</span>
+                                    <div class="text-[11px] text-slate-400">
+                                        {{ item.produto.nome }}{% if item.variacao %} · {{ item.variacao.descricao }}{% endif %}
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3 text-right">{{ item.quantidade|floatformat:2 }} {{ item.unidade|default:"" }}</td>
+                                <td class="px-4 py-3 text-right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                                <td class="px-4 py-3 text-right">R$ {{ item.vr_desconto|floatformat:2 }}</td>
+                                <td class="px-4 py-3 text-right font-semibold">R$ {{ item.vr_total|floatformat:2 }}</td>
+                                <td class="px-4 py-3 text-right">
+                                    {% if pode_editar %}
+                                    <form method="post" action="{% url 'servicos:orcamento_item_remove' orcamento.pk_chave item.pk %}" onsubmit="return confirm('Remover este item?')">
+                                        {% csrf_token %}
+                                        <button type="submit" class="text-red-500 hover:text-red-700" title="Remover"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Nenhum item. Adicione abaixo.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {% if pode_editar %}
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5" x-data="orcamentoProdutoApp()">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-sm font-bold text-slate-800">Adicionar item</h2>
+                    <button type="button" @click="novoProdutoRapido()"
+                            class="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline">
+                        <i class="fas fa-plus-circle mr-1"></i>+ Novo Produto
+                    </button>
+                </div>
+                <form method="post" action="{% url 'servicos:orcamento_item_add' orcamento.pk_chave %}" class="space-y-3">
+                    {% csrf_token %}
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                        <div class="md:col-span-5 relative">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Produto/Serviço (use ↑ ↓ e Enter)</label>
+                            <input type="text" x-model="buscaProduto" @input.debounce.250ms="buscarProdutos()"
+                                   @keydown.arrow-down.prevent="moverProduto(1)"
+                                   @keydown.arrow-up.prevent="moverProduto(-1)"
+                                   @keydown.enter.prevent="confirmarProdutoTeclado()"
+                                   @keydown.escape="resultadosProdutos = []; idxProduto = -1"
+                                   placeholder="Buscar produto por nome ou código..." autocomplete="off"
+                                   class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                            <div x-show="resultadosProdutos.length > 0" x-ref="listaProdutos" @click.away="resultadosProdutos = []; idxProduto = -1"
+                                 class="absolute z-20 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-56 overflow-y-auto">
+                                <template x-for="(p, idx) in resultadosProdutos" :key="p.id">
+                                    <button type="button" @click="selecionarProduto(p)" @mouseenter="idxProduto = idx"
+                                            :class="idxProduto === idx ? 'bg-blue-100 text-blue-900' : 'hover:bg-blue-50'"
+                                            class="w-full text-left px-3 py-2 border-b last:border-0 flex items-center justify-between text-xs transition-colors">
+                                        <div>
+                                            <div class="font-semibold text-gray-800" x-text="p.nome"></div>
+                                            <div class="text-gray-500">Cód: <span x-text="p.id"></span> · Estoque: <strong x-text="p.estoque"></strong></div>
+                                        </div>
+                                        <span class="font-bold text-blue-700 ml-2" x-text="'R$ ' + parseFloat(p.preco || 0).toFixed(2)"></span>
+                                    </button>
+                                </template>
+                            </div>
+                            <div class="hidden">{{ form_item.produto }}</div>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Variação</label>
+                            {{ form_item.variacao }}
+                        </div>
+                        <div class="md:col-span-4">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Descrição</label>
+                            {{ form_item.descricao }}
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Quantidade</label>
+                            {{ form_item.quantidade }}
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Valor unitário</label>
+                            {{ form_item.vr_unitario }}
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Desconto R$</label>
+                            {{ form_item.vr_desconto }}
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Acréscimo R$</label>
+                            {{ form_item.vr_acrescimo }}
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Unidade</label>
+                            {{ form_item.unidade }}
+                        </div>
+                        <div class="md:col-span-2 flex items-end">
+                            <button type="submit" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700">
+                                <i class="fas fa-plus mr-1"></i>Adicionar
+                            </button>
+                        </div>
+                    </div>
+                    {% if form_item.errors %}
+                    <div class="text-xs text-red-600 space-y-0.5">
+                        {% for field, errors in form_item.errors.items %}
+                            {% for error in errors %}<p>{{ field }}: {{ error }}</p>{% endfor %}
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="space-y-5">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+                <h2 class="text-sm font-bold text-slate-800 mb-4">Resumo</h2>
+                <dl class="space-y-2 text-sm">
+                    <div class="flex justify-between"><dt class="text-slate-500">Subtotal</dt><dd>R$ {{ orcamento.subtotal|floatformat:2 }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Desconto</dt><dd class="text-red-600">- R$ {{ orcamento.desconto_calculado|floatformat:2 }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Acréscimo</dt><dd>R$ {{ orcamento.acrescimo_total|floatformat:2 }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Frete</dt><dd>R$ {{ orcamento.frete|floatformat:2 }}</dd></div>
+                    <div class="flex justify-between border-t border-slate-200 pt-2 text-base font-bold"><dt>Total</dt><dd>R$ {{ orcamento.total|floatformat:2 }}</dd></div>
+                </dl>
+                <div class="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
+                    <p>Pagamento: {{ orcamento.forma_pagamento|default:"—" }}</p>
+                    <p>Condição: {{ orcamento.get_condicao_pagamento_display }}{% if orcamento.condicao_pagamento == 'AP' %} · {{ orcamento.parcelas }}x{% endif %}</p>
+                    <p>Validade: {{ orcamento.data_validade|date:"d/m/Y"|default:"—" }}</p>
+                </div>
+            </div>
+
+            {% if pode_editar %}
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+                <h2 class="text-sm font-bold text-slate-800 mb-3">Situação</h2>
+                <form method="post" action="{% url 'servicos:orcamento_status' orcamento.pk_chave %}" class="flex gap-2">
+                    {% csrf_token %}
+                    <select name="situacao" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                        {% for value, label in situacoes %}
+                        {% if value != 'CONVERTIDO' %}
+                        <option value="{{ value }}" {% if orcamento.situacao == value %}selected{% endif %}>{{ label }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="px-3 py-2 bg-slate-700 text-white rounded-lg text-sm font-semibold hover:bg-slate-800">Salvar</button>
+                </form>
+            </div>
+            {% endif %}
+
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-2">
+                <h2 class="text-sm font-bold text-slate-800 mb-2">Ações</h2>
+                {% if orcamento.pode_converter %}
+                <form method="post" action="{% url 'servicos:orcamento_converter' orcamento.pk_chave %}">
+                    {% csrf_token %}
+                    <button type="submit" class="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-bold hover:bg-emerald-700">
+                        <i class="fas fa-cart-shopping mr-1"></i>Converter em pedido
+                    </button>
+                </form>
+                {% elif orcamento.situacao == 'CONVERTIDO' and pedido %}
+                <a href="{% url 'servicos:pedido_detail' pedido.pk_chave %}" class="block w-full text-center px-4 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold hover:bg-purple-700">
+                    <i class="fas fa-receipt mr-1"></i>Ver pedido gerado
+                </a>
+                {% else %}
+                <p class="text-xs text-slate-500">Aprove o orçamento e verifique a validade para liberar a conversão.</p>
+                {% endif %}
+
+                {% if orcamento.situacao != 'CONVERTIDO' %}
+                <form method="post" action="{% url 'servicos:orcamento_excluir' orcamento.pk_chave %}" onsubmit="return confirm('Excluir este orçamento?')">
+                    {% csrf_token %}
+                    <button type="submit" class="w-full px-4 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-semibold hover:bg-red-50">
+                        <i class="fas fa-trash mr-1"></i>Excluir orçamento
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+
+            {% if pedido %}
+            <div class="bg-purple-50 border border-purple-200 rounded-xl p-5 text-sm">
+                <p class="font-bold text-purple-800">Pedido #{{ pedido.pk_chave }}</p>
+                <p class="text-purple-700 mt-1">Situação: {{ pedido.get_situacao_display }}</p>
+                <p class="text-purple-700">Total: R$ {{ pedido.total|floatformat:2 }}</p>
+                <a href="{% url 'servicos:pedido_detail' pedido.pk_chave %}" class="inline-block mt-3 text-purple-700 font-semibold hover:underline">Abrir pedido →</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+function orcamentoProdutoApp() {
+    return {
+        buscaProduto: '',
+        resultadosProdutos: [],
+        idxProduto: -1,
+        async buscarProdutos() {
+            if ((this.buscaProduto || '').trim().length < 2) { this.resultadosProdutos = []; this.idxProduto = -1; return; }
+            const r = await fetch(`/servicos/api/produtos/?q=${encodeURIComponent(this.buscaProduto)}`);
+            const d = await r.json();
+            this.resultadosProdutos = d.results || [];
+            this.idxProduto = this.resultadosProdutos.length ? 0 : -1;
+        },
+        moverProduto(delta) {
+            if (!this.resultadosProdutos.length) return;
+            const n = this.resultadosProdutos.length;
+            this.idxProduto = (this.idxProduto + delta + n) % n;
+            this.$nextTick(() => this.$refs.listaProdutos?.children?.[this.idxProduto]?.scrollIntoView({ block: 'nearest' }));
+        },
+        confirmarProdutoTeclado() {
+            if (this.resultadosProdutos.length) {
+                const alvo = this.resultadosProdutos[this.idxProduto >= 0 ? this.idxProduto : 0];
+                if (alvo) this.selecionarProduto(alvo);
+            }
+        },
+        selecionarProduto(p) {
+            const sel = document.getElementById('id_produto');
+            if (sel) {
+                let opt = Array.from(sel.options).find(o => String(o.value) === String(p.id));
+                if (!opt) {
+                    opt = new Option(p.nome, p.id, true, true);
+                    sel.add(opt);
+                }
+                sel.value = p.id;
+            }
+            const descEl = document.getElementById('id_descricao');
+            if (descEl) descEl.value = p.nome || '';
+            const precoEl = document.getElementById('id_vr_unitario');
+            if (precoEl && p.preco) precoEl.value = parseFloat(p.preco).toFixed(2);
+            const unEl = document.getElementById('id_unidade');
+            if (unEl && p.unidade) unEl.value = p.unidade;
+            this.buscaProduto = p.nome;
+            this.resultadosProdutos = [];
+            this.idxProduto = -1;
+        },
+        novoProdutoRapido() {
+            window.ERPCadastroRapido?.abrirProduto(this.buscaProduto, (p) => this.selecionarProduto(p));
+        },
+    };
+}
+</script>
+{% include 'servicos/_modais_cadastro_rapido.html' %}
+{% endblock %}

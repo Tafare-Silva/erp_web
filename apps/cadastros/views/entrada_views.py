@@ -13,8 +13,9 @@ from apps.cadastros.models import Pessoa, Produto, Marca, Divisao, Unidade, Empr
 from apps.cadastros.models.produto import LocalEstoque, CodigoBarras, SaldoEstoque
 from apps.cadastros.models.reservados import CFOP, NCM
 
-# Importações de Estoque (Ajuste os caminhos se os seus models de estoque estiverem em outro lugar)
+# Importações de Estoque
 from apps.estoque.models import MovimentacaoEstoque, ItemMovimentacaoEstoque
+from apps.fiscal.models import NotaEntradaFiscal, NotaEntradaFiscalItem
 
 # Parser do XML
 from .nfe_parser import NFEParser
@@ -122,15 +123,39 @@ def upload_xml_nfe(request):
             return JsonResponse({'erro': 'Erro ao processar fornecedor do XML'}, status=400)
         
         v_total_nf = float(dados['totais']['total_nf'])
+        if chave_nfe:
+            request.session['ultimo_xml_entrada'] = {'chave': chave_nfe, 'xml': xml_content}
+
+        # Mapa tPag (SEFAZ) -> pk_tipo_pagamento para pré-seleção automática no Contas a Pagar
+        mapa_tpag = {}
+        for tp in TipoPagamento.objects.filter(ativo=True, forma_pagamento_nfe__isnull=False):
+            mapa_tpag.setdefault(str(tp.forma_pagamento_nfe).zfill(2), tp.pk_tipo_pagamento)
+
+        pagamentos_resp = []
+        for p in dados.get('pagamentos', []):
+            t_pag_cod = str(p.get('tPag') or '15').zfill(2)
+            pagamentos_resp.append({
+                'numero': p.get('numero', ''),
+                'vencimento': str(p.get('vencimento', '')),
+                'valor': float(p.get('valor', 0)),
+                'tPag': t_pag_cod,
+                'ind_pag': str(p.get('ind_pag') or '1'),
+                'tipo_id': mapa_tpag.get(t_pag_cod, ''),
+                'pago': str(p.get('ind_pag') or '1') == '0' and t_pag_cod in ('01', '03', '04', '17', '20'),
+            })
+
         # Preparar a estrutura de resposta que o seu frontend (Alpine.js) espera
         response = {
             'sucesso': True,
             'dados_nf': {
                 'fornecedor_id': fornecedor.pk,
                 'chave_nfe': chave_nfe,
+                'modelo': dados.get('modelo', '55'),
                 'numero_nf': dados['numero_nf'],
                 'serie_nf': dados['serie_nf'],
                 'data_emissao': str(dados['data_emissao']),
+                'natureza_operacao': dados.get('natureza_operacao', ''),
+                'uf_emitente': dados.get('uf_emitente', ''),
                 'tipo_documento': dados['tipo_documento'],
                 'valor_total_nf': v_total_nf,
                 'vr_nf': v_total_nf,
@@ -143,20 +168,9 @@ def upload_xml_nfe(request):
                 'criado_automaticamente': fornecedor_criado
             },
             'totais': {
-                'total_produtos': float(dados['totais']['total_produtos']),
-                'total_desconto': float(dados['totais']['total_desconto']),
-                'total_frete': float(dados['totais']['total_frete']),
-                'total_ipi': float(dados['totais']['total_ipi']),
-                'total_icms_st': float(dados['totais']['total_icms_st']),
-                'total_nf': float(dados['totais']['total_nf']),
+                k: float(v) for k, v in dados['totais'].items()
             },
-            'pagamentos': [
-                {
-                    'numero': p.get('numero', ''),
-                    'vencimento': str(p.get('vencimento', '')),
-                    'valor': float(p.get('valor', 0))
-                } for p in dados.get('pagamentos', [])
-            ],
+            'pagamentos': pagamentos_resp,
             'produtos_encontrados': [],
             'produtos_nao_encontrados': []
         }
@@ -244,16 +258,24 @@ def upload_xml_nfe(request):
                 'cest': item_nfe.get('cest', ''),
                 'cst_icms': item_nfe.get('cst_icms', ''),
                 'orig_icms': item_nfe.get('orig_icms', '0'),
+                'mod_bc_icms': item_nfe.get('mod_bc_icms', '3'),
                 'bc_icms': float(item_nfe.get('bc_icms', 0)),
                 'aliq_icms': float(item_nfe.get('aliq_icms', 0)),
                 'valor_icms': float(item_nfe.get('valor_icms', 0)),
                 'reducao_bc_icms': float(item_nfe.get('reducao_bc_icms', 0)),
+                'bc_fcp': float(item_nfe.get('bc_fcp', 0)),
+                'aliq_fcp': float(item_nfe.get('aliq_fcp', 0)),
+                'valor_fcp': float(item_nfe.get('valor_fcp', 0)),
                 'bc_icms_st': float(item_nfe.get('bc_icms_st', 0)),
                 'aliq_icms_st': float(item_nfe.get('aliq_icms_st', 0)),
                 'valor_icms_st': float(item_nfe.get('valor_icms_st', 0)),
                 'aliq_mva': float(item_nfe.get('aliq_mva', 0)),
                 'reducao_bc_icms_st': float(item_nfe.get('reducao_bc_icms_st', 0)),
+                'bc_fcp_st': float(item_nfe.get('bc_fcp_st', 0)),
+                'aliq_fcp_st': float(item_nfe.get('aliq_fcp_st', 0)),
+                'valor_fcp_st': float(item_nfe.get('valor_fcp_st', 0)),
                 'cst_ipi': item_nfe.get('cst_ipi', ''),
+                'c_enq_ipi': item_nfe.get('c_enq_ipi', '999'),
                 'bc_ipi': float(item_nfe.get('bc_ipi', 0)),
                 'aliq_ipi': float(item_nfe.get('aliq_ipi', 0)),
                 'valor_ipi': float(item_nfe.get('valor_ipi', 0)),
@@ -265,6 +287,14 @@ def upload_xml_nfe(request):
                 'bc_cofins': float(item_nfe.get('bc_cofins', 0)),
                 'aliq_cofins': float(item_nfe.get('aliq_cofins', 0)),
                 'valor_cofins': float(item_nfe.get('valor_cofins', 0)),
+                'cst_ibs_cbs': item_nfe.get('cst_ibs_cbs', ''),
+                'c_class_trib': item_nfe.get('c_class_trib', ''),
+                'bc_ibs_cbs': float(item_nfe.get('bc_ibs_cbs', 0)),
+                'valor_ibs': float(item_nfe.get('valor_ibs', 0)),
+                'valor_cbs': float(item_nfe.get('valor_cbs', 0)),
+                'cst_is': item_nfe.get('cst_is', ''),
+                'c_class_trib_is': item_nfe.get('c_class_trib_is', ''),
+                'valor_is': float(item_nfe.get('valor_is', 0)),
             }
             
             if produto_obj:
@@ -298,7 +328,10 @@ def cadastrar_produtos_xml(request):
         for prod_data in produtos_novos:
             # 1. Tratar Unidade (Se vier vazio, assume 'UN')
             unidade_str = prod_data.get('unidade') or 'UN'
-            unidade_obj, _ = Unidade.objects.get_or_create(nome=unidade_str[:50])
+            unidade_obj, _ = Unidade.objects.get_or_create(
+                nome=unidade_str[:50],
+                defaults={'simbolo': unidade_str[:3]},
+            )
             
             # 2. Tratar NCM (Se vier vazio, assume um NCM genérico)
             ncm_str = prod_data.get('ncm') or '00000000'
@@ -399,7 +432,7 @@ def finalizar_entrada_nf(request):
         cfop_doc = raiz.get('cfop') or dados.get('cfop') or (itens[0].get('cfop') if itens else '')
         
         # =============================================================
-        # 2. GRAVANDO O CABEÇALHO DA MOVIMENTAÇÃO
+        # 2. GRAVANDO O CABEÇALHO DA MOVIMENTAÇÃO E ESPELHO FISCAL (XML)
         # =============================================================
         movimentacao = MovimentacaoEstoque.objects.create(
             tipo_movimento='CO',
@@ -414,23 +447,62 @@ def finalizar_entrada_nf(request):
             cfop=cfop_doc,
             chave_nfe=chave
         )
-        
+
+        xml_sessao = request.session.get('ultimo_xml_entrada') or {}
+        xml_completo = xml_sessao.get('xml', '') if (chave and xml_sessao.get('chave') == chave) else ''
+        totais_nf = dados.get('totais_nf') or {}
+
+        def _dec(val):
+            return Decimal(str(val or 0))
+
+        nota_entrada = NotaEntradaFiscal.objects.create(
+            movimentacao=movimentacao,
+            chave_nfe=chave or '',
+            modelo=str(raiz.get('modelo') or '55')[:2],
+            numero=str(nro_doc)[:20],
+            serie=str(serie_doc)[:10],
+            data_emissao=data_doc,
+            natureza_operacao=str(raiz.get('natureza_operacao') or '')[:255],
+            uf_emitente=str(raiz.get('uf_emitente') or '')[:2],
+            xml_completo=xml_completo,
+            valor_produtos=_dec(totais_nf.get('total_produtos')),
+            valor_desconto=_dec(totais_nf.get('total_desconto')),
+            valor_frete=_dec(totais_nf.get('total_frete')),
+            valor_seguro=_dec(totais_nf.get('total_seguro')),
+            valor_outras=_dec(totais_nf.get('total_outras')),
+            valor_bc_icms=_dec(totais_nf.get('total_bc_icms')),
+            valor_icms=_dec(totais_nf.get('total_icms')),
+            valor_icms_deson=_dec(totais_nf.get('total_icms_deson')),
+            valor_fcp=_dec(totais_nf.get('total_fcp')),
+            valor_bc_icms_st=_dec(totais_nf.get('total_bc_icms_st')),
+            valor_icms_st=_dec(totais_nf.get('total_icms_st')),
+            valor_fcp_st=_dec(totais_nf.get('total_fcp_st')),
+            valor_ipi=_dec(totais_nf.get('total_ipi')),
+            valor_pis=_dec(totais_nf.get('total_pis')),
+            valor_cofins=_dec(totais_nf.get('total_cofins')),
+            valor_nf=_dec(totais_nf.get('total_nf') or vr_nf_total),
+            valor_bc_ibs_cbs=_dec(totais_nf.get('total_bc_ibs_cbs')),
+            valor_ibs=_dec(totais_nf.get('total_ibs')),
+            valor_cbs=_dec(totais_nf.get('total_cbs')),
+            valor_is=_dec(totais_nf.get('total_is')),
+        )
+
         # =============================================================
-        # 3. GRAVANDO OS ITENS
+        # 3. GRAVANDO OS ITENS + IMPOSTOS COMPLETOS (BASE PARA DEVOLUÇÃO)
         # =============================================================
-        for item in itens:
+        for idx_item, item in enumerate(itens, 1):
             produto_id = item.get('produto_id')
             if not produto_id:
                 continue
-                
+
             produto = Produto.objects.get(pk_chave=produto_id)
-            qtd = Decimal(str(item.get('quantidade', 0)))
-            
-            vr_unitario = Decimal(str(item.get('valor_unitario') or item.get('vr_unitario') or 0))
-            vr_total = Decimal(str(item.get('valor_total') or item.get('vr_total') or 0))
-            preco_venda = Decimal(str(item.get('preco_venda') or item.get('vr_venda') or 0))
-            
-            ItemMovimentacaoEstoque.objects.create(
+            qtd = _dec(item.get('quantidade'))
+
+            vr_unitario = _dec(item.get('valor_unitario') or item.get('vr_unitario'))
+            vr_total = _dec(item.get('valor_total') or item.get('vr_total') or item.get('total'))
+            preco_venda = _dec(item.get('preco_venda') or item.get('vr_venda'))
+
+            item_mov = ItemMovimentacaoEstoque.objects.create(
                 movimentacao=movimentacao,
                 produto=produto,
                 local=local,
@@ -440,20 +512,92 @@ def finalizar_entrada_nf(request):
                 vr_total_bruto=vr_total,
                 vr_total_liquido=vr_total
             )
-            
-            # Atualiza os custos no Produto
+
+            NotaEntradaFiscalItem.objects.create(
+                nota_entrada=nota_entrada,
+                item_movimentacao=item_mov,
+                numero_item=int(item.get('numero_item') or idx_item),
+                codigo_produto_fornecedor=str(item.get('codigo_fornecedor') or '')[:60],
+                ean=str(item.get('ean') or '')[:14],
+                nome_produto=str(item.get('produto_nome_xml') or item.get('nome') or produto.nome)[:255],
+                ncm=str(item.get('ncm') or '')[:8],
+                cest=str(item.get('cest') or '')[:7],
+                cfop_xml=str(item.get('cfop') or '')[:4],
+                cfop_entrada=str(item.get('cfop_entrada') or item.get('cfop') or '')[:4],
+                unidade=str(item.get('unidade') or 'UN')[:10],
+                quantidade=qtd,
+                valor_unitario=vr_unitario,
+                valor_total=vr_total,
+                valor_desconto=_dec(item.get('vr_desconto') or item.get('valor_desconto')),
+                valor_frete=_dec(item.get('vr_frete') or item.get('valor_frete')),
+                valor_seguro=_dec(item.get('vr_seguro') or item.get('valor_seguro')),
+                valor_outras=_dec(item.get('vr_outras') or item.get('valor_outras')),
+                origem=str(item.get('orig_icms') or '0')[:1],
+                cst_icms=str(item.get('cst_icms') or '')[:4],
+                mod_bc_icms=str(item.get('mod_bc_icms') or '3')[:2],
+                p_red_bc_icms=_dec(item.get('reducao_bc_icms')),
+                bc_icms=_dec(item.get('bc_icms')),
+                aliq_icms=_dec(item.get('aliq_icms_compra') or item.get('aliq_icms')),
+                valor_icms=_dec(item.get('valor_icms')),
+                bc_icms_st=_dec(item.get('bc_icms_st')),
+                aliq_icms_st=_dec(item.get('aliq_icms_st')),
+                valor_icms_st=_dec(item.get('vr_icms_st') or item.get('valor_icms_st')),
+                aliq_mva=_dec(item.get('aliq_iva') or item.get('aliq_mva')),
+                p_red_bc_icms_st=_dec(item.get('reducao_bc_icms_st')),
+                bc_fcp=_dec(item.get('bc_fcp')),
+                aliq_fcp=_dec(item.get('aliq_fcp')),
+                valor_fcp=_dec(item.get('valor_fcp')),
+                bc_fcp_st=_dec(item.get('bc_fcp_st')),
+                aliq_fcp_st=_dec(item.get('aliq_fcp_st')),
+                valor_fcp_st=_dec(item.get('valor_fcp_st')),
+                cst_ipi=str(item.get('cst_ipi') or '')[:2],
+                c_enq_ipi=str(item.get('c_enq_ipi') or '999')[:3],
+                bc_ipi=_dec(item.get('bc_ipi')),
+                aliq_ipi=_dec(item.get('aliq_ipi')),
+                valor_ipi=_dec(item.get('valor_ipi')),
+                cst_pis=str(item.get('cst_pis') or '')[:2],
+                bc_pis=_dec(item.get('bc_pis')),
+                aliq_pis=_dec(item.get('aliq_pis')),
+                valor_pis=_dec(item.get('valor_pis')),
+                cst_cofins=str(item.get('cst_cofins') or '')[:2],
+                bc_cofins=_dec(item.get('bc_cofins')),
+                aliq_cofins=_dec(item.get('aliq_cofins')),
+                valor_cofins=_dec(item.get('valor_cofins')),
+                cst_ibs_cbs=str(item.get('cst_ibs_cbs') or '')[:3],
+                c_class_trib=str(item.get('c_class_trib') or '')[:6],
+                bc_ibs_cbs=_dec(item.get('bc_ibs_cbs')),
+                valor_ibs=_dec(item.get('valor_ibs')),
+                valor_cbs=_dec(item.get('valor_cbs')),
+                cst_is=str(item.get('cst_is') or '')[:3],
+                c_class_trib_is=str(item.get('c_class_trib_is') or '')[:6],
+                valor_is=_dec(item.get('valor_is')),
+            )
+
+            # Atualiza os custos no Produto (NF + custos acessórios unitários: ST/FCP-ST/IPI, frete, seguro/outras)
             if vr_unitario > 0 or preco_venda > 0:
                 produto.custo_referencia = vr_unitario
+                if qtd > 0:
+                    v_frete_item = _dec(item.get('vr_frete') or item.get('valor_frete'))
+                    v_seg_item = _dec(item.get('vr_seguro') or item.get('valor_seguro'))
+                    v_out_item = _dec(item.get('vr_outras') or item.get('valor_outras'))
+                    v_st_item = _dec(item.get('vr_icms_st') or item.get('valor_icms_st'))
+                    v_fcp_st_item = _dec(item.get('valor_fcp_st'))
+                    v_ipi_item = _dec(item.get('valor_ipi'))
+                    produto.custo_frete = (v_frete_item / qtd).quantize(Decimal('0.0001'))
+                    produto.custo_impostos_compra = ((v_st_item + v_fcp_st_item + v_ipi_item) / qtd).quantize(Decimal('0.0001'))
+                    produto.custo_outras_despesas = ((v_seg_item + v_out_item) / qtd).quantize(Decimal('0.0001'))
                 if preco_venda > 0:
                     produto.preco_venda = preco_venda
-                produto.save(update_fields=['custo_referencia', 'preco_venda'])
-            
+                produto.save(update_fields=[
+                    'custo_referencia', 'custo_frete', 'custo_impostos_compra',
+                    'custo_outras_despesas', 'preco_venda',
+                ])
+
             saldo, created = SaldoEstoque.objects.get_or_create(
                 produto=produto,
                 local=local,
                 defaults={'quantidade': 0}
             )
-            # Soma a quantidade que acabou de entrar na nota fiscal
             saldo.quantidade += qtd
             saldo.save()
             

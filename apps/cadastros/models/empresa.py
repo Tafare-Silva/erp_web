@@ -74,12 +74,29 @@ class Empresa(models.Model):
         default='H'
     )
     crt_nfe = models.SmallIntegerField(
-        choices=[(1, 'Simples Nacional'), (2, 'Simples Nacional - Excesso'), (3, 'Regime Normal')],
+        choices=[
+            (1, 'Simples Nacional'),
+            (2, 'Simples Nacional - Excesso'),
+            (3, 'Regime Normal'),
+            (4, 'Simples Nacional - MEI'),
+        ],
         null=True, blank=True
     )
     regime_tributacao_federal = models.IntegerField(
         choices=[(0, 'Simples Nacional'), (1, 'Lucro Presumido'), (2, 'Lucro Real')],
         default=0
+    )
+    iest = models.CharField(
+        max_length=20, blank=True, default='',
+        verbose_name='IE Substituto Tributário (IEST)'
+    )
+    aliquota_credito_sn = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        verbose_name='Alíquota Crédito Simples Nacional (%)'
+    )
+    habilitar_reforma_tributaria = models.BooleanField(
+        default=True,
+        verbose_name='Habilitar Reforma Tributária (IBS/CBS/IS - NT 2025.002)'
     )
 
     # Certificado Digital vinculado
@@ -106,6 +123,28 @@ class Empresa(models.Model):
     serie_nfce = models.IntegerField(default=1, verbose_name='Série NFC-e')
     ultimo_numero_nfe = models.IntegerField(default=0, verbose_name='Último Nº NF-e')
     ultimo_numero_nfce = models.IntegerField(default=0, verbose_name='Último Nº NFC-e')
+
+    # NFS-e (Padrão Nacional — DPS)
+    serie_dps = models.CharField(max_length=5, default='1', verbose_name='Série DPS (NFS-e)')
+    ultimo_numero_dps = models.IntegerField(default=0, verbose_name='Último Nº DPS (NFS-e)')
+    regime_especial_tributacao = models.CharField(
+        max_length=2,
+        choices=[
+            ('0', '0 - Nenhum'),
+            ('1', '1 - Ato Cooperado'),
+            ('2', '2 - Estimativa'),
+            ('3', '3 - Microempresa Municipal'),
+            ('4', '4 - Notário ou Registrador'),
+            ('5', '5 - Profissional Autônomo'),
+            ('6', '6 - Sociedade de Profissionais'),
+        ],
+        default='0',
+        verbose_name='Regime Especial Tributação (NFS-e)'
+    )
+    servico_fiscal_padrao = models.ForeignKey(
+        'fiscal.ServicoFiscal', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='empresas_padrao', verbose_name='Serviço Fiscal Padrão (NFS-e)'
+    )
 
     # CNAE
     cnae_fiscal = models.CharField(
@@ -199,6 +238,28 @@ class Empresa(models.Model):
         verbose_name='Regra de impostos padrão'
     )
 
+    # Precificação & Despesas Operacionais (Rateio de Despesas Fixas)
+    faturamento_medio_mensal = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0,
+        verbose_name='Faturamento Médio Mensal (R$)',
+        help_text='Base usada para calcular automaticamente o % de Despesa Operacional a partir das Despesas Fixas.'
+    )
+    percentual_despesa_operacional_padrao = models.DecimalField(
+        max_digits=6, decimal_places=2, default=0,
+        verbose_name='Despesa Operacional Padrão (%)',
+        help_text='Usado como fallback quando não houver faturamento médio cadastrado ou como override manual.'
+    )
+    percentual_imposto_venda_padrao = models.DecimalField(
+        max_digits=6, decimal_places=2, default=0,
+        verbose_name='Imposto Médio na Venda (%)',
+        help_text='Ex.: Alíquota efetiva do Simples Nacional sobre vendas (ex.: 6,00%).'
+    )
+    percentual_taxa_cartao_padrao = models.DecimalField(
+        max_digits=6, decimal_places=2, default=0,
+        verbose_name='Taxa Cartão / Comissão Padrão (%)',
+        help_text='Percentual médio de taxa de maquininha/comissão sobre vendas.'
+    )
+
     class Meta:
         db_table = 'empresas'
         verbose_name = 'Empresa'
@@ -242,3 +303,51 @@ class Empresa(models.Model):
         except Exception:
             pass
         return ''
+
+    def obter_parametros_custo_operacional(self) -> dict:
+        """
+        Calcula o % de Despesa Operacional da empresa a partir das Despesas Fixas ativas
+        divididas pelo faturamento médio mensal (ou faturamento real dos últimos 30 dias),
+        com fallback para o percentual padrão cadastrado.
+        """
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.db.models import Sum
+        from django.utils import timezone
+        from .financeiro_novo import DespesaFixa
+        from .venda import MovimentacaoEstoque
+
+        total_fixas = DespesaFixa.objects.filter(ativo=True).aggregate(
+            total=Sum('valor_mensal')
+        )['total'] or Decimal('0.00')
+
+        limite_30d = timezone.localdate() - timedelta(days=30)
+        fat_30d = MovimentacaoEstoque.objects.filter(
+            tipo_movimento='VE',
+            data__gte=limite_30d,
+        ).aggregate(total=Sum('vr_total_liquido'))['total'] or Decimal('0.00')
+
+        fat_informado = Decimal(str(self.faturamento_medio_mensal or 0))
+        fat_base = fat_informado if fat_informado > 0 else fat_30d
+        perc_manual = Decimal(str(self.percentual_despesa_operacional_padrao or 0)).quantize(Decimal('0.01'))
+
+        if perc_manual > 0 and fat_informado <= 0:
+            perc_op = perc_manual
+            origem_op = 'MANUAL_PADRAO'
+        elif total_fixas > 0 and fat_base > 0:
+            perc_op = (total_fixas / fat_base * Decimal('100')).quantize(Decimal('0.01'))
+            origem_op = 'CALCULADO_DESPESAS_FIXAS'
+        else:
+            perc_op = perc_manual
+            origem_op = 'MANUAL_PADRAO'
+
+        return {
+            'total_despesas_fixas': total_fixas,
+            'faturamento_medio_informado': fat_informado,
+            'faturamento_ultimos_30d': fat_30d,
+            'faturamento_base': fat_base,
+            'percentual_despesa_operacional': perc_op,
+            'origem_despesa_operacional': origem_op,
+            'percentual_imposto_venda': Decimal(str(self.percentual_imposto_venda_padrao or 0)).quantize(Decimal('0.01')),
+            'percentual_taxa_cartao': Decimal(str(self.percentual_taxa_cartao_padrao or 0)).quantize(Decimal('0.01')),
+        }

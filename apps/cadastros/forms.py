@@ -519,6 +519,8 @@ class ProdutoForm(forms.ModelForm):
             'marca', 'divisao', 'fabricante', 'unidade_venda', 'tipo_produto',
             'tipo_regulatorio', 'referencia_fabrica', 'inativo',
             'preco_venda', 'custo_referencia', 'pode_alterar_preco_venda',
+            'custo_impostos_compra', 'custo_frete', 'custo_outras_despesas',
+            'percentual_despesa_operacional', 'percentual_imposto_venda', 'percentual_comissao_taxa',
             'fornecedor_principal',
             'controla_estoque', 'controla_lote', 'controla_serie',
             'estoque_minimo', 'ponto_reposicao', 'estoque_maximo',

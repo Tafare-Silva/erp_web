@@ -15,6 +15,13 @@
         <form method="post" class="space-y-4">
             {% csrf_token %}
             <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Modelo do Documento</label>
+                <select name="modelo" class="w-full border rounded px-3 py-2">
+                    <option value="55">55 - NF-e (Nota Fiscal Eletrônica)</option>
+                    <option value="65">65 - NFC-e (Nota Fiscal de Consumidor Eletrônica)</option>
+                </select>
+            </div>
+            <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Venda</label>
                 <select name="movimentacao_id" required class="w-full border rounded px-3 py-2" size="10">
                     {% for venda in vendas %}

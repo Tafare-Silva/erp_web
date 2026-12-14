@@ -125,6 +125,41 @@ class ContaBancaria(models.Model):
         verbose_name='Saldo Atual'
     )
 
+    # Integração API de Boletos (Multi-banco)
+    PROVEDOR_BOLETO_CHOICES = [
+        ('NENHUM', 'Sem integração de boleto'),
+        ('SIMULADO', 'Simulação / Homologação Interna'),
+        ('ASAAS', 'Asaas (API REST)'),
+        ('INTER', 'Banco Inter (API v3 OAuth2 + mTLS)'),
+        ('SICOOB', 'Sicoob (API Cobrança v3)'),
+        ('SICREDI', 'Sicredi (API Cobrança)'),
+    ]
+    AMBIENTE_BOLETO_CHOICES = [
+        ('H', 'Homologação / Sandbox'),
+        ('P', 'Produção'),
+    ]
+    provedor_boleto = models.CharField(
+        max_length=20, choices=PROVEDOR_BOLETO_CHOICES, default='SIMULADO',
+        verbose_name='Provedor API Boleto'
+    )
+    ambiente_boleto = models.CharField(
+        max_length=1, choices=AMBIENTE_BOLETO_CHOICES, default='H',
+        verbose_name='Ambiente Boleto'
+    )
+    api_client_id = models.CharField(max_length=255, blank=True, default='', verbose_name='Client ID / Cooperativa')
+    api_client_secret = models.TextField(blank=True, default='', verbose_name='Client Secret (criptografado)')
+    api_token_chave = models.TextField(blank=True, default='', verbose_name='API Key / Token (criptografado)')
+    api_certificado_pem = models.TextField(blank=True, default='', verbose_name='Certificado PEM (mTLS)')
+    api_chave_privada_pem = models.TextField(blank=True, default='', verbose_name='Chave Privada PEM (mTLS)')
+    chave_pix = models.CharField(max_length=140, blank=True, default='', verbose_name='Chave Pix da Conta')
+    multa_padrao = models.DecimalField(max_digits=5, decimal_places=2, default=2, verbose_name='Multa Boleto (%)')
+    juros_padrao = models.DecimalField(max_digits=5, decimal_places=2, default=1, verbose_name='Juros Boleto (% ao mês)')
+    instrucoes_boleto = models.TextField(
+        blank=True,
+        default='Não receber após 30 dias do vencimento. Sujeito a multa e juros após o vencimento.',
+        verbose_name='Instruções Padrão do Boleto'
+    )
+
     class Meta:
         db_table = 'contas_bancarias'
         verbose_name = 'Conta Bancária'
@@ -147,6 +182,17 @@ class ContaBancaria(models.Model):
         self.ultimo_nosso_numero += 1
         self.save(update_fields=['ultimo_nosso_numero'])
         return self.ultimo_nosso_numero
+
+    def recalcular_saldo(self):
+        """Recalcula saldo_atual = saldo_inicial + créditos - débitos de MovimentacaoBancaria."""
+        from decimal import Decimal
+        from django.db.models import Sum
+        creditos = self.movimentacoes_bancarias.filter(tipo='C').aggregate(t=Sum('valor'))['t'] or Decimal('0.00')
+        debitos = self.movimentacoes_bancarias.filter(tipo='D').aggregate(t=Sum('valor'))['t'] or Decimal('0.00')
+        novo_saldo = (Decimal(str(self.saldo_inicial or 0)) + creditos - debitos).quantize(Decimal('0.01'))
+        self.saldo_atual = novo_saldo
+        self.save(update_fields=['saldo_atual'])
+        return novo_saldo
 
 
 class CentroCusto(models.Model):

@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     'apps.fiscal',
     'apps.veiculos',
     'apps.relatorios',
+    'apps.servicos',
 ]
 
 MIDDLEWARE = [

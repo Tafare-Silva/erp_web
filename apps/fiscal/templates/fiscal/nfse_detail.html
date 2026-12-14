@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+{% block title %}NFS-e {% if nfse.numero_nfse %}#{{ nfse.numero_nfse }}{% else %}DPS #{{ nfse.numero_dps }}{% endif %}{% endblock %}
+{% block page_title %}NFS-e {% if nfse.numero_nfse %}#{{ nfse.numero_nfse }}{% else %}DPS #{{ nfse.numero_dps }}{% endif %}{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-5">
+    <div class="bg-white rounded-xl shadow-sm border p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-3">
+                <h2 class="text-xl font-bold text-gray-900">
+                    {% if nfse.numero_nfse %}NFS-e #{{ nfse.numero_nfse }}{% else %}DPS #{{ nfse.numero_dps }}{% endif %}
+                </h2>
+                <span class="px-3 py-1 rounded-full text-xs font-bold
+                    {% if nfse.status == 'AUTORIZADO' %}bg-emerald-100 text-emerald-800
+                    {% elif nfse.status == 'REJEITADO' or nfse.status == 'CANCELADO' %}bg-red-100 text-red-800
+                    {% else %}bg-amber-100 text-amber-800{% endif %}">
+                    {{ nfse.get_status_display }}
+                </span>
+                <span class="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600">{{ nfse.get_ambiente_display }}</span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">
+                ID DPS: <span class="font-mono">{{ nfse.id_dps }}</span>
+                {% if nfse.ordem_servico %} · Origem: <a href="{% url 'servicos:os_detail' nfse.ordem_servico.pk_chave %}" class="text-blue-600 hover:underline">{{ nfse.ordem_servico.numero }}</a>{% endif %}
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            {% if nfse.status != 'AUTORIZADO' and nfse.status != 'CANCELADO' %}
+            <form method="post" action="{% url 'fiscal:nfse_emitir' nfse.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
+                    <i class="fas fa-paper-plane mr-1"></i>Transmitir SEFIN Nacional
+                </button>
+            </form>
+            {% endif %}
+
+            <a href="{% url 'fiscal:nfse_danfse' nfse.pk %}" target="_blank"
+               class="px-3.5 py-2 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700">
+                <i class="fas fa-file-pdf mr-1"></i>DANFSE PDF
+            </a>
+            <a href="{% url 'fiscal:nfse_xml' nfse.pk %}"
+               class="px-3.5 py-2 text-xs font-semibold border rounded-lg text-gray-700 hover:bg-gray-50">
+                <i class="fas fa-code mr-1"></i>XML
+            </a>
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+               class="px-3.5 py-2 text-xs font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
+                <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+            </a>
+            <a href="{% url 'fiscal:nfse_list' %}" class="px-3 py-2 text-xs border rounded-lg text-gray-600 hover:bg-gray-50">Voltar</a>
+        </div>
+    </div>
+
+    {% if nfse.mensagem_retorno %}
+    <div class="rounded-xl border p-4 text-sm {% if nfse.is_autorizada %}bg-emerald-50 border-emerald-200 text-emerald-900{% else %}bg-amber-50 border-amber-200 text-amber-900{% endif %}">
+        <strong>Retorno SEFIN Nacional{% if nfse.codigo_erro %} ({{ nfse.codigo_erro }}){% endif %}:</strong> {{ nfse.mensagem_retorno }}
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="bg-white rounded-xl shadow-sm border p-5 space-y-2 text-sm">
+            <h3 class="text-xs font-bold uppercase text-gray-400">Tomador (Cliente)</h3>
+            <p class="font-bold text-gray-900">{{ nfse.tomador.nome }}</p>
+            <p class="text-xs text-gray-600">CPF/CNPJ: {{ nfse.tomador.cpf_cnpj|default:"—" }}</p>
+            <p class="text-xs text-gray-600">E-mail: {{ nfse.tomador.email_nfe|default:nfse.tomador.email|default:"—" }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border p-5 space-y-2 text-sm">
+            <h3 class="text-xs font-bold uppercase text-gray-400">Tributação & Valores</h3>
+            <div class="grid grid-cols-2 gap-1 text-xs">
+                <span>Serviços: <strong>R$ {{ nfse.valor_servicos|floatformat:2 }}</strong></span>
+                <span>Base Cálculo: <strong>R$ {{ nfse.base_calculo|floatformat:2 }}</strong></span>
+                <span>ISS ({{ nfse.aliquota_iss }}%): <strong>R$ {{ nfse.valor_iss|floatformat:2 }}{% if nfse.iss_retido %} (Retido){% endif %}</strong></span>
+                <span>LC 116: <strong>{{ nfse.c_trib_nac }}</strong></span>
+                {% if nfse.valor_ibs > 0 or nfse.valor_cbs > 0 %}
+                <span>IBS (RTC): <strong>R$ {{ nfse.valor_ibs|floatformat:2 }}</strong></span>
+                <span>CBS (RTC): <strong>R$ {{ nfse.valor_cbs|floatformat:2 }}</strong></span>
+                {% endif %}
+            </div>
+            <div class="pt-2 border-t text-base font-bold text-blue-700">
+                Valor Líquido: R$ {{ nfse.valor_liquido|floatformat:2 }}
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border p-5 space-y-2">
+        <h3 class="text-xs font-bold uppercase text-gray-400">Discriminação do Serviço</h3>
+        <p class="text-sm text-gray-800 whitespace-pre-line">{{ nfse.discriminacao }}</p>
+    </div>
+
+    <!-- E-mail e Cancelamento -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <form method="post" action="{% url 'fiscal:nfse_email' nfse.pk %}" class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+            {% csrf_token %}
+            <h3 class="text-sm font-bold text-gray-800"><i class="fas fa-envelope text-blue-600 mr-2"></i>Enviar NFS-e por E-mail</h3>
+            <input type="email" name="email" value="{{ nfse.tomador.email_nfe|default:nfse.tomador.email|default:'' }}"
+                   placeholder="email@cliente.com" required class="w-full px-3 py-2 text-sm border rounded-lg">
+            <button type="submit" class="px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                Enviar PDF + XML
+            </button>
+        </form>
+
+        {% if nfse.is_autorizada %}
+        <form method="post" action="{% url 'fiscal:nfse_cancelar' nfse.pk %}" class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+            {% csrf_token %}
+            <h3 class="text-sm font-bold text-red-700"><i class="fas fa-ban mr-2"></i>Cancelar NFS-e</h3>
+            <select name="codigo_motivo" class="w-full px-3 py-2 text-xs border rounded-lg">
+                <option value="1">1 - Erro na Emissão</option>
+                <option value="2">2 - Serviço não Prestado</option>
+                <option value="9">9 - Outros</option>
+            </select>
+            <input type="text" name="justificativa" minlength="15" required placeholder="Justificativa (mín. 15 caracteres)..."
+                   class="w-full px-3 py-2 text-sm border rounded-lg">
+            <button type="submit" onclick="return confirm('Confirmar cancelamento da NFS-e na SEFIN Nacional?')"
+                    class="px-4 py-2 text-xs font-semibold bg-red-600 text-white rounded-lg hover:bg-red-700">
+                Cancelar NFS-e
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% block title %}Conciliação Bancária{% endblock %}
+{% block page_title %}Financeiro — Conciliação Bancária{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho e Seletor de Conta -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Conciliação Bancária</h1>
+            <p class="text-sm text-slate-500">Importe extratos <strong>OFX</strong> ou <strong>CSV</strong> do banco, faça matching automático por valor/data e confira o Livro Banco.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="get" class="flex items-center gap-2">
+                <select name="conta" onchange="this.form.submit()" class="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800">
+                    {% for c in contas %}
+                    <option value="{{ c.id }}" {% if conta_sel and conta_sel.id == c.id %}selected{% endif %}>
+                        {{ c }} (Saldo: R$ {{ c.saldo_atual|floatformat:2 }})
+                    </option>
+                    {% empty %}
+                    <option value="">Nenhuma conta ativa</option>
+                    {% endfor %}
+                </select>
+            </form>
+            <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">
+                <i class="fas fa-university mr-1"></i>Gerenciar Contas
+            </a>
+        </div>
+    </div>
+
+    {% if not conta_sel %}
+    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-sm text-amber-900">
+        Cadastre ao menos uma <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="underline font-bold">Conta Bancária</a> para usar a Conciliação Bancária.
+    </div>
+    {% else %}
+
+    <!-- KPIs da Conta Selecionada -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Saldo no ERP</div>
+            <div class="text-2xl font-black mt-1 {% if conta_sel.saldo_atual < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">
+                R$ {{ conta_sel.saldo_atual|floatformat:2 }}
+            </div>
+            <div class="text-[11px] text-slate-400">Saldo inicial: R$ {{ conta_sel.saldo_inicial|floatformat:2 }}</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Extrato Pendente</div>
+            <div class="text-2xl font-black text-amber-600 mt-1">{{ total_pendentes_ext }}</div>
+            <div class="text-[11px] text-slate-400">Lançamentos do banco a conciliar</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Conciliados no ERP</div>
+            <div class="text-2xl font-black text-indigo-700 mt-1">{{ total_conciliados }}</div>
+            <div class="text-[11px] text-slate-400">De {{ movimentacoes|length }} movimentação(ões)</div>
+        </div>
+        <div class="bg-indigo-50 rounded-2xl border border-indigo-200 p-4 shadow-xs flex flex-col justify-center gap-2">
+            <form method="post" action="{% url 'cadastros:conciliacao_executar_auto' %}">
+                {% csrf_token %}
+                <input type="hidden" name="conta_bancaria_id" value="{{ conta_sel.id }}">
+                <button type="submit" class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl">
+                    <i class="fas fa-wand-magic-sparkles mr-1"></i>Conciliar Automático
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Importação OFX / CSV + Lançamento Manual -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h2 class="text-sm font-bold text-slate-800 mb-3"><i class="fas fa-file-import text-indigo-600 mr-1.5"></i>Importar Extrato Bancário (OFX ou CSV)</h2>
+            <form method="post" action="{% url 'cadastros:conciliacao_importar_extrato' %}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="conta_bancaria_id" value="{{ conta_sel.id }}">
+                <input type="file" name="arquivo_extrato" accept=".ofx,.csv,.txt" required
+                       class="flex-1 text-xs border border-slate-200 rounded-lg p-1.5 bg-slate-50">
+                <button type="submit" class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white text-xs font-bold rounded-lg whitespace-nowrap">
+                    <i class="fas fa-upload mr-1"></i>Importar e Conciliar
+                </button>
+            </form>
+            <p class="text-[11px] text-slate-400 mt-2">Compatível com OFX (BB, Itaú, Bradesco, Inter, Sicoob, Sicredi, Caixa, Santander) e CSV (Data;Descrição;Valor).</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+            <h2 class="text-sm font-bold text-slate-800 mb-3"><i class="fas fa-plus-circle text-emerald-600 mr-1.5"></i>Lançamento Manual no Livro Banco</h2>
+            <form method="post" action="{% url 'cadastros:conta_bancaria_lancamento' %}" class="grid grid-cols-12 gap-2 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="conta_bancaria_id" value="{{ conta_sel.id }}">
+                <select name="tipo" class="col-span-3 px-2 py-1.5 border border-slate-200 rounded-lg font-bold">
+                    <option value="C">+ Crédito</option>
+                    <option value="D">- Débito</option>
+                </select>
+                <input type="date" name="data_movimento" value="{{ hoje }}" class="col-span-3 px-2 py-1.5 border border-slate-200 rounded-lg">
+                <input type="number" step="0.01" min="0.01" name="valor" required placeholder="Valor R$" class="col-span-3 px-2 py-1.5 border border-slate-200 rounded-lg font-bold">
+                <button type="submit" class="col-span-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg">Lançar</button>
+                <input type="text" name="descricao" required placeholder="Descrição (ex.: Tarifa bancária, Transferência, Aporte...)" class="col-span-12 px-2.5 py-1.5 border border-slate-200 rounded-lg">
+            </form>
+        </div>
+    </div>
+
+    <!-- Visão Lado a Lado: Extrato do Banco vs Livro Banco do ERP -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Extrato Importado -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase text-slate-700">Extrato Importado do Banco ({{ itens_extrato|length }})</h3>
+            </div>
+            <div class="divide-y divide-slate-100 max-h-[520px] overflow-y-auto text-xs">
+                {% for item in itens_extrato %}
+                <div class="p-3.5 space-y-2 {% if item.status == 'CONCILIADO' %}bg-emerald-50/40{% elif item.status == 'IGNORADO' %}opacity-50{% endif %}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-slate-800">{{ item.descricao }}</div>
+                            <div class="text-[11px] text-slate-500">{{ item.data_lancamento|date:"d/m/Y" }} · ID {{ item.fitid|truncatechars:18 }}</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-black {% if item.tipo == 'C' %}text-emerald-700{% else %}text-red-600{% endif %}">
+                                {% if item.tipo == 'C' %}+{% else %}-{% endif %} R$ {{ item.valor|floatformat:2 }}
+                            </div>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold
+                                {% if item.status == 'CONCILIADO' %}bg-emerald-100 text-emerald-800
+                                {% elif item.status == 'IGNORADO' %}bg-slate-200 text-slate-600
+                                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                                {{ item.get_status_display }}
+                            </span>
+                        </div>
+                    </div>
+                    {% if item.status == 'PENDENTE' %}
+                    <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                        <form method="post" action="{% url 'cadastros:conciliacao_item_acao' item.pk_chave %}" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="criar">
+                            <button type="submit" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold">
+                                <i class="fas fa-plus mr-1"></i>Lançar no ERP e Conciliar
+                            </button>
+                        </form>
+                        {% if movs_abertas %}
+                        <form method="post" action="{% url 'cadastros:conciliacao_item_acao' item.pk_chave %}" class="flex items-center gap-1">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="vincular">
+                            <select name="movimentacao_id" class="px-2 py-1 border border-slate-200 rounded-lg text-[11px] max-w-[180px]">
+                                {% for m in movs_abertas %}
+                                <option value="{{ m.pk_chave }}">{{ m.data_movimento|date:"d/m" }} {% if m.tipo == 'C' %}+{% else %}-{% endif %}R$ {{ m.valor|floatformat:2 }} ({{ m.descricao|truncatechars:18 }})</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="px-2 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold">Vincular</button>
+                        </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'cadastros:conciliacao_item_acao' item.pk_chave %}" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="acao" value="ignorar">
+                            <button type="submit" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[11px]">Ignorar</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="p-8 text-center text-slate-400">Nenhum extrato importado para esta conta ainda.</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Livro Banco do ERP -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase text-slate-700">Livro Banco no ERP ({{ movimentacoes|length }})</h3>
+            </div>
+            <div class="divide-y divide-slate-100 max-h-[520px] overflow-y-auto text-xs">
+                {% for m in movimentacoes %}
+                <div class="p-3.5 flex items-center justify-between gap-2 {% if m.conciliado %}bg-emerald-50/40{% endif %}">
+                    <div class="min-w-0">
+                        <div class="font-bold text-slate-800 truncate">{{ m.descricao }}</div>
+                        <div class="text-[11px] text-slate-500">
+                            {{ m.data_movimento|date:"d/m/Y" }}
+                            {% if m.documento %} · Doc {{ m.documento }}{% endif %}
+                            {% if m.titulo_financeiro %} · Título #{{ m.titulo_financeiro.numero_documento }}{% endif %}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2.5 flex-shrink-0">
+                        <span class="font-black {% if m.tipo == 'C' %}text-emerald-700{% else %}text-red-600{% endif %}">
+                            {% if m.tipo == 'C' %}+{% else %}-{% endif %} R$ {{ m.valor|floatformat:2 }}
+                        </span>
+                        <form method="post" action="{% url 'cadastros:conciliacao_mov_toggle' m.pk_chave %}">
+                            {% csrf_token %}
+                            <button type="submit" title="Alternar status de conciliação"
+                                    class="px-2 py-1 rounded-lg text-[10px] font-bold {% if m.conciliado %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
+                                {% if m.conciliado %}<i class="fas fa-check-double mr-0.5"></i>Conciliado{% else %}Pendente{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="p-8 text-center text-slate-400">Nenhuma movimentação registrada nesta conta ainda.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

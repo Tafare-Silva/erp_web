@@ -44,7 +44,10 @@ zeep>=4.3.3
 signxml>=5.1.0
 
 # HTTP requests
-requests>=2.34.2
+requests>=2.31.0
+
+# QR Code (NFC-e, DANFSe v2.0 e Boleto Pix)
+qrcode>=7.4.2
 
 # Validação de dados
 python-dateutil>=2.8.0

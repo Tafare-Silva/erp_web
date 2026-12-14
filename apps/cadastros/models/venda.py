@@ -149,6 +149,11 @@ class MovimentacaoEstoque(models.Model):
         null=True, 
         verbose_name='Local de Estoque'
     )
+    estoque_baixado = models.BooleanField(
+        default=False,
+        verbose_name='Estoque baixado',
+        help_text='Indica se a saída de estoque desta movimentação já foi processada'
+    )
     data_criacao = models.DateTimeField(auto_now_add=True, verbose_name='Data de Criação')
     data_alteracao = models.DateTimeField(auto_now=True, verbose_name='Data de Alteração')
 

@@ -16,6 +16,7 @@ urlpatterns = [
     path('fiscal/', include('apps.fiscal.urls')),
     path('veiculos/', include('apps.veiculos.urls')),
     path('relatorios/', include('apps.relatorios.urls')),
+    path('servicos/', include('apps.servicos.urls')),
     path('', include('apps.core.urls')),  # Home e páginas gerais
 ]
 

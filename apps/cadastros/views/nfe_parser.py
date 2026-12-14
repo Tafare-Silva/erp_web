@@ -86,9 +86,12 @@ class NFEParser:
             # Dados da NF
             dados = {
                 'chave_nfe': inf_nfe.get('Id', '').replace('NFe', ''),
+                'modelo': self._get_text(inf_nfe, './/nfe:ide/nfe:mod', '55'),
                 'numero_nf': self._get_text(inf_nfe, './/nfe:ide/nfe:nNF'),
                 'serie_nf': self._get_text(inf_nfe, './/nfe:ide/nfe:serie', '1'),
                 'data_emissao': self._parse_data(self._get_text(inf_nfe, './/nfe:ide/nfe:dhEmi')),
+                'natureza_operacao': self._get_text(inf_nfe, './/nfe:ide/nfe:natOp'),
+                'uf_emitente': self._get_text(inf_nfe, './/nfe:emit/nfe:enderEmit/nfe:UF'),
                 'tipo_documento': 'NFE',
                 
                 # Fornecedor
@@ -116,9 +119,22 @@ class NFEParser:
                     'total_frete': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vFrete'),
                     'total_seguro': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vSeg'),
                     'total_outras': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vOutro'),
-                    'total_ipi': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vIPI'),
+                    'total_bc_icms': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vBC'),
+                    'total_icms': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vICMS'),
+                    'total_icms_deson': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vICMSDeson'),
+                    'total_fcp': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vFCP'),
+                    'total_bc_icms_st': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vBCST'),
                     'total_icms_st': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vST'),
+                    'total_fcp_st': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vFCPST'),
+                    'total_ipi': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vIPI'),
+                    'total_pis': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vPIS'),
+                    'total_cofins': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vCOFINS'),
                     'total_nf': self._get_decimal(inf_nfe, './/nfe:total/nfe:ICMSTot/nfe:vNF'),
+                    # Reforma Tributária (NT 2025.002)
+                    'total_bc_ibs_cbs': self._get_decimal(inf_nfe, './/nfe:total/nfe:IBSCBSTot/nfe:vBCIBSCBS'),
+                    'total_ibs': self._get_decimal(inf_nfe, './/nfe:total/nfe:IBSCBSTot/nfe:gIBS/nfe:vIBS'),
+                    'total_cbs': self._get_decimal(inf_nfe, './/nfe:total/nfe:IBSCBSTot/nfe:gCBS/nfe:vCBS'),
+                    'total_is': self._get_decimal(inf_nfe, './/nfe:total/nfe:ISTot/nfe:vIS'),
                 },
                 
                 # Pagamentos / Duplicatas
@@ -134,32 +150,44 @@ class NFEParser:
             raise ValueError(f"Erro ao extrair dados da NFe: {str(e)}")
     
     def _extrair_pagamentos(self, inf_nfe):
-        """Extrair dados de pagamento e parcelas."""
+        """Extrair dados de pagamento e parcelas (cobr/dup com dVenc oficial ou pag/detPag)."""
         pagamentos = []
-        
-        # Tentar extrair duplicatas (cobr/dup)
+        data_emi = self._parse_data(self._get_text(inf_nfe, './/nfe:ide/nfe:dhEmi'))
+        nro_nf = self._get_text(inf_nfe, './/nfe:ide/nfe:nNF')
+
+        # 1. Tentar extrair duplicatas (cobr/dup) — tag oficial é dVenc!
         dups = inf_nfe.xpath('.//nfe:cobr/nfe:dup', namespaces=self.namespace)
+        if not dups:
+            dups = inf_nfe.xpath('.//cobr/dup')
         if dups:
-            for dup in dups:
+            for idx, dup in enumerate(dups, 1):
+                venc_str = self._get_text(dup, './/nfe:dVenc') or self._get_text(dup, './/dVenc')
                 pagamentos.append({
-                    'numero': self._get_text(dup, './/nfe:nDup'),
-                    'vencimento': self._parse_data(self._get_text(dup, './/nfe:vVenc')),
+                    'numero': self._get_text(dup, './/nfe:nDup') or f'{nro_nf}/{idx}',
+                    'vencimento': self._parse_data(venc_str) if venc_str else data_emi,
                     'valor': self._get_decimal(dup, './/nfe:vDup'),
+                    'tPag': '15',  # Duplicata / Boleto
+                    'ind_pag': '1',
                 })
-        
-        # Se não houver duplicatas, tentar extrair pagamentos (pag/detPag)
+
+        # 2. Se não houver duplicatas, extrair de pag/detPag
         if not pagamentos:
             det_pags = inf_nfe.xpath('.//nfe:pag/nfe:detPag', namespaces=self.namespace)
-            for det in det_pags:
-                t_pag = self._get_text(det, './/nfe:tPag')
+            if not det_pags:
+                det_pags = inf_nfe.xpath('.//pag/detPag')
+            for idx, det in enumerate(det_pags, 1):
+                t_pag = self._get_text(det, './/nfe:tPag') or '01'
+                ind_pag = self._get_text(det, './/nfe:indPag') or '0'
                 v_pag = self._get_decimal(det, './/nfe:vPag')
                 if v_pag > 0:
                     pagamentos.append({
+                        'numero': f'{nro_nf}/{idx}' if nro_nf else f'Pag {idx}',
                         'tPag': t_pag,
+                        'ind_pag': ind_pag,
                         'valor': v_pag,
-                        'vencimento': self._parse_data(self._get_text(det, './/nfe:vVenc')), # Nem sempre presente
+                        'vencimento': data_emi,
                     })
-        
+
         return pagamentos
     
     def _extrair_itens(self, inf_nfe):
@@ -238,19 +266,29 @@ class NFEParser:
                 cst_tag = child.tag.split('}')[-1] if '}' in child.tag else child.tag
                 impostos['cst_icms'] = self._get_text(child, './/nfe:CST') or self._get_text(child, './/nfe:CSOSN') or cst_tag.replace('ICMS', '').replace('SN', '')
                 impostos['orig_icms'] = self._get_text(child, './/nfe:orig', '0')
+                impostos['mod_bc_icms'] = self._get_text(child, './/nfe:modBC', '3')
                 impostos['bc_icms'] = self._get_decimal(child, './/nfe:vBC', 0)
                 impostos['aliq_icms'] = self._get_decimal(child, './/nfe:pICMS', 0)
                 impostos['valor_icms'] = self._get_decimal(child, './/nfe:vICMS', 0)
                 impostos['reducao_bc_icms'] = self._get_decimal(child, './/nfe:pRedBC', 0)
+                # FCP próprio
+                impostos['bc_fcp'] = self._get_decimal(child, './/nfe:vBCFCP', 0)
+                impostos['aliq_fcp'] = self._get_decimal(child, './/nfe:pFCP', 0)
+                impostos['valor_fcp'] = self._get_decimal(child, './/nfe:vFCP', 0)
                 # ICMS-ST
                 impostos['bc_icms_st'] = self._get_decimal(child, './/nfe:vBCST', 0)
                 impostos['aliq_icms_st'] = self._get_decimal(child, './/nfe:pICMSST', 0)
                 impostos['valor_icms_st'] = self._get_decimal(child, './/nfe:vICMSST', 0)
                 impostos['aliq_mva'] = self._get_decimal(child, './/nfe:pMVAST', 0)
                 impostos['reducao_bc_icms_st'] = self._get_decimal(child, './/nfe:pRedBCST', 0)
+                # FCP-ST
+                impostos['bc_fcp_st'] = self._get_decimal(child, './/nfe:vBCFCPST', 0)
+                impostos['aliq_fcp_st'] = self._get_decimal(child, './/nfe:pFCPST', 0)
+                impostos['valor_fcp_st'] = self._get_decimal(child, './/nfe:vFCPST', 0)
                 break
 
-        # IPI — tenta IPITrib e IPINTrib
+        # IPI — tenta IPITrib e IPINT
+        impostos['c_enq_ipi'] = self._get_text(imposto, './/nfe:IPI/nfe:cEnq', '999')
         ipi_node = None
         for tag in ('nfe:IPI/nfe:IPITrib', 'nfe:IPI/nfe:IPINT'):
             nodes = imposto.xpath(f'.//{tag}', namespaces=self.namespace)
@@ -276,6 +314,16 @@ class NFEParser:
 
         # COFINS — suporta COFINSAliq, COFINSQtde, COFINSNT, COFINSOutr
         impostos.update(self._extrair_pis_cofins(imposto, 'COFINS', 'cofins'))
+
+        # Reforma Tributária (NT 2025.002 — IBS / CBS / IS)
+        impostos['cst_ibs_cbs'] = self._get_text(imposto, './/nfe:IBSCBS/nfe:CST')
+        impostos['c_class_trib'] = self._get_text(imposto, './/nfe:IBSCBS/nfe:cClassTrib')
+        impostos['bc_ibs_cbs'] = self._get_decimal(imposto, './/nfe:IBSCBS/nfe:gIBSCBS/nfe:vBC', 0)
+        impostos['valor_ibs'] = self._get_decimal(imposto, './/nfe:IBSCBS/nfe:gIBSCBS/nfe:vIBS', 0)
+        impostos['valor_cbs'] = self._get_decimal(imposto, './/nfe:IBSCBS/nfe:gIBSCBS/nfe:gCBS/nfe:vCBS', 0)
+        impostos['cst_is'] = self._get_text(imposto, './/nfe:IS/nfe:CSTIS')
+        impostos['c_class_trib_is'] = self._get_text(imposto, './/nfe:IS/nfe:cClassTribIS')
+        impostos['valor_is'] = self._get_decimal(imposto, './/nfe:IS/nfe:vIS', 0)
 
         return impostos
 

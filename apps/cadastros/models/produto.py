@@ -126,6 +126,52 @@ class Produto(models.Model):
         default=0,
         verbose_name='Custo Referência'
     )
+    # Composição do Custo Real (Landed Cost) & Precificação Estratégica
+    custo_impostos_compra = models.DecimalField(
+        max_digits=14,
+        decimal_places=4,
+        default=0,
+        verbose_name='Impostos na Compra (ST/Fronteira/IPI)',
+        help_text='Valor unitário de ICMS-ST, Fronteira, FCP-ST, IPI ou DIFAL pago na entrada'
+    )
+    custo_frete = models.DecimalField(
+        max_digits=14,
+        decimal_places=4,
+        default=0,
+        verbose_name='Frete na Compra (Unit.)',
+        help_text='Valor unitário de frete rateado na aquisição do produto'
+    )
+    custo_outras_despesas = models.DecimalField(
+        max_digits=14,
+        decimal_places=4,
+        default=0,
+        verbose_name='Outras Despesas na Compra (Unit.)',
+        help_text='Seguro e outras despesas acessórias unitárias da compra'
+    )
+    percentual_despesa_operacional = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Despesa Operacional (%)',
+        help_text='Deixe em branco para herdar o % automático das Despesas Fixas da empresa'
+    )
+    percentual_imposto_venda = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Imposto na Venda (%)',
+        help_text='Deixe em branco para herdar o % padrão da empresa (ex.: Simples Nacional)'
+    )
+    percentual_comissao_taxa = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name='Taxa Cartão / Comissão (%)',
+        help_text='Deixe em branco para herdar o % padrão da empresa'
+    )
     pode_alterar_preco_venda = models.BooleanField(
         default=False,
         verbose_name='Pode Alterar Preço'
@@ -319,9 +365,43 @@ class Produto(models.Model):
         verbose_name='CST IPI',
         help_text='Ex: 50=Saída tributada | 99=Outras saídas'
     )
+    c_enq_ipi = models.CharField(
+        max_length=3, blank=True, default='999',
+        verbose_name='Código Enquadramento IPI'
+    )
     aliquota_ipi = models.DecimalField(
         max_digits=5, decimal_places=2, default=0,
         verbose_name='Alíquota IPI (%)'
+    )
+    aliquota_fcp = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        verbose_name='Alíquota FCP (%)'
+    )
+    c_benef = models.CharField(
+        max_length=10, blank=True, default='',
+        verbose_name='Código de Benefício Fiscal (cBenef)'
+    )
+
+    # Reforma Tributária (IBS / CBS / IS - NT 2025.002)
+    cst_ibs_cbs = models.CharField(
+        max_length=3, blank=True, default='',
+        verbose_name='CST IBS/CBS'
+    )
+    c_class_trib = models.CharField(
+        max_length=6, blank=True, default='',
+        verbose_name='Classificação Tributária (cClassTrib)'
+    )
+    cst_is = models.CharField(
+        max_length=3, blank=True, default='',
+        verbose_name='CST Imposto Seletivo (IS)'
+    )
+    c_class_trib_is = models.CharField(
+        max_length=6, blank=True, default='',
+        verbose_name='cClassTrib Imposto Seletivo (IS)'
+    )
+    aliquota_is = models.DecimalField(
+        max_digits=7, decimal_places=4, default=0,
+        verbose_name='Alíquota Imposto Seletivo (%)'
     )
 
     # =========================================================
@@ -416,6 +496,98 @@ class Produto(models.Model):
 
     def __str__(self):
         return f"{self.pk_chave} - {self.nome}"
+
+    @property
+    def custo_aquisicao_real(self):
+        """Custo real de aquisição: Valor NF + Impostos Compra (ST/Fronteira/IPI) + Frete + Outras Despesas."""
+        from decimal import Decimal
+        return (
+            Decimal(str(self.custo_referencia or 0))
+            + Decimal(str(self.custo_impostos_compra or 0))
+            + Decimal(str(self.custo_frete or 0))
+            + Decimal(str(self.custo_outras_despesas or 0))
+        ).quantize(Decimal('0.0001'))
+
+    def calcular_precificacao(self, empresa=None) -> dict:
+        """
+        Calcula todos os indicadores de precificação estratégica:
+        - Valor NF, Custo Real de Aquisição, Rateio Despesa Operacional,
+          Ponto de Equilíbrio (preço mínimo para empatar), Lucro Bruto e Lucratividade Líquida.
+        """
+        from decimal import Decimal
+
+        if empresa is None:
+            from .empresa import Empresa
+            empresa = Empresa.objects.first()
+
+        params = empresa.obter_parametros_custo_operacional() if empresa else {
+            'percentual_despesa_operacional': Decimal('0.00'),
+            'percentual_imposto_venda': Decimal('0.00'),
+            'percentual_taxa_cartao': Decimal('0.00'),
+        }
+
+        custo_nf = Decimal(str(self.custo_referencia or 0))
+        custo_imp = Decimal(str(self.custo_impostos_compra or 0))
+        custo_frete = Decimal(str(self.custo_frete or 0))
+        custo_out = Decimal(str(self.custo_outras_despesas or 0))
+        custo_real = custo_nf + custo_imp + custo_frete + custo_out
+        preco = Decimal(str(self.preco_venda or 0))
+
+        perc_op = (
+            Decimal(str(self.percentual_despesa_operacional))
+            if self.percentual_despesa_operacional is not None
+            else params['percentual_despesa_operacional']
+        )
+        perc_imp_venda = (
+            Decimal(str(self.percentual_imposto_venda))
+            if self.percentual_imposto_venda is not None
+            else params['percentual_imposto_venda']
+        )
+        perc_taxa = (
+            Decimal(str(self.percentual_comissao_taxa))
+            if self.percentual_comissao_taxa is not None
+            else params['percentual_taxa_cartao']
+        )
+
+        perc_encargos = perc_op + perc_imp_venda + perc_taxa
+        divisor = Decimal('1') - (perc_encargos / Decimal('100'))
+        if custo_real > 0 and divisor > Decimal('0.01'):
+            ponto_equilibrio = (custo_real / divisor).quantize(Decimal('0.01'))
+        else:
+            ponto_equilibrio = custo_real.quantize(Decimal('0.01'))
+
+        val_op = (preco * perc_op / Decimal('100')).quantize(Decimal('0.01'))
+        val_imp_venda = (preco * perc_imp_venda / Decimal('100')).quantize(Decimal('0.01'))
+        val_taxa = (preco * perc_taxa / Decimal('100')).quantize(Decimal('0.01'))
+
+        lucro_bruto = (preco - custo_nf).quantize(Decimal('0.01'))
+        lucro_bruto_perc = ((lucro_bruto / preco) * Decimal('100')).quantize(Decimal('0.01')) if preco > 0 else Decimal('0.00')
+
+        custo_total_venda = (custo_real + val_op + val_imp_venda + val_taxa).quantize(Decimal('0.01'))
+        lucro_liquido = (preco - custo_total_venda).quantize(Decimal('0.01'))
+        lucro_liquido_perc = ((lucro_liquido / preco) * Decimal('100')).quantize(Decimal('0.01')) if preco > 0 else Decimal('0.00')
+
+        return {
+            'custo_nf': custo_nf.quantize(Decimal('0.01')),
+            'custo_impostos_compra': custo_imp.quantize(Decimal('0.01')),
+            'custo_frete': custo_frete.quantize(Decimal('0.01')),
+            'custo_outras_despesas': custo_out.quantize(Decimal('0.01')),
+            'custo_real': custo_real.quantize(Decimal('0.01')),
+            'perc_despesa_operacional': perc_op.quantize(Decimal('0.01')),
+            'perc_imposto_venda': perc_imp_venda.quantize(Decimal('0.01')),
+            'perc_comissao_taxa': perc_taxa.quantize(Decimal('0.01')),
+            'perc_encargos_total': perc_encargos.quantize(Decimal('0.01')),
+            'valor_despesa_operacional': val_op,
+            'valor_imposto_venda': val_imp_venda,
+            'valor_comissao_taxa': val_taxa,
+            'custo_total_venda': custo_total_venda,
+            'preco_venda': preco.quantize(Decimal('0.01')),
+            'ponto_equilibrio': ponto_equilibrio,
+            'lucro_bruto_valor': lucro_bruto,
+            'lucro_bruto_perc': lucro_bruto_perc,
+            'lucro_liquido_valor': lucro_liquido,
+            'lucro_liquido_perc': lucro_liquido_perc,
+        }
 
 
 class CodigoBarras(models.Model):

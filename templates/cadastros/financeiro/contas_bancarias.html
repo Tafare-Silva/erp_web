@@ -1,0 +1,298 @@
+{% extends 'base.html' %}
+{% block title %}Contas Bancárias e Integração de Boletos{% endblock %}
+{% block page_title %}Financeiro — Contas Bancárias{% endblock %}
+
+{% block content %}
+<div x-data="contasBancariasApp()" class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Dados Bancários &amp; Contas</h1>
+            <p class="text-sm text-slate-500">
+                Gerencie contas bancárias, saldos em tempo real e credenciais de API para emissão de boletos (Inter, Sicoob, Sicredi, Asaas ou Simulação).
+            </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'cadastros:conciliacao_bancaria' %}"
+               class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold rounded-xl">
+                <i class="fas fa-scale-balanced mr-1.5"></i>Conciliação Bancária
+            </a>
+            <a href="{% url 'cadastros:boletos_list' %}"
+               class="px-4 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold rounded-xl">
+                <i class="fas fa-barcode mr-1.5"></i>Boletos Bancários
+            </a>
+            <button type="button" @click="abrirModalNova()"
+                    class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white text-xs font-bold rounded-xl shadow-sm">
+                <i class="fas fa-plus mr-1.5"></i>Nova Conta Bancária
+            </button>
+        </div>
+    </div>
+
+    <!-- Resumo Consolidado -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Saldo Consolidado (Contas Ativas)</div>
+            <div class="text-2xl font-black mt-1 {% if saldo_total < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">
+                R$ {{ saldo_total|floatformat:2 }}
+            </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Contas Cadastradas</div>
+            <div class="text-2xl font-black text-slate-800 mt-1">{{ contas|length }}</div>
+        </div>
+        <div class="bg-blue-50 rounded-2xl border border-blue-200 p-4 shadow-xs text-xs text-blue-900">
+            <div class="font-bold mb-1"><i class="fas fa-info-circle mr-1"></i>Integrado às Baixas</div>
+            <p class="text-blue-800">Ao baixar qualquer título em Contas a Pagar ou Receber selecionando um banco, o saldo e o Livro Banco são atualizados automaticamente.</p>
+        </div>
+    </div>
+
+    <!-- Cards das Contas Bancárias -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {% for c in contas %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4 {% if c.inativo %}opacity-60{% endif %}">
+            <div class="space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {{ c.agencia.banco.codigo_banco|stringformat:"03d" }} - {{ c.agencia.banco.nome }}
+                        </span>
+                        <h3 class="text-base font-bold text-slate-900 mt-1">{{ c.nome_conta|default:c }}</h3>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if c.inativo %}bg-slate-200 text-slate-600{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                        {% if c.inativo %}Inativa{% else %}Ativa{% endif %}
+                    </span>
+                </div>
+                <div class="text-xs text-slate-600 space-y-0.5">
+                    <div>Agência: <strong>{{ c.agencia.agencia_formatada }}</strong> · Conta: <strong>{{ c.conta_formatada }}</strong> ({{ c.get_tipo_conta_bancaria_display }})</div>
+                    <div>API Boletos: <strong class="text-indigo-700">{{ c.get_provedor_boleto_display }}</strong> ({{ c.get_ambiente_boleto_display }})</div>
+                    {% if c.chave_pix %}<div>Pix: <span class="font-mono text-[11px]">{{ c.chave_pix }}</span></div>{% endif %}
+                </div>
+                <div class="pt-2 border-t border-slate-100 flex items-baseline justify-between">
+                    <span class="text-xs text-slate-500">Saldo Atual</span>
+                    <span class="text-xl font-black {% if c.saldo_atual < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">
+                        R$ {{ c.saldo_atual|floatformat:2 }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                <a href="{% url 'cadastros:conciliacao_bancaria' %}?conta={{ c.id }}"
+                   class="flex-1 text-center py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">
+                    <i class="fas fa-scale-balanced mr-1"></i>Extrato / Conciliar
+                </a>
+                <button type="button"
+                        @click='abrirModalEditar({
+                            pk: {{ c.id }},
+                            codigo_banco: {{ c.agencia.banco.codigo_banco }},
+                            nome_banco: "{{ c.agencia.banco.nome|escapejs }}",
+                            agencia_numero: "{{ c.agencia.agencia }}",
+                            agencia_digito: "{{ c.agencia.digito|default:""|escapejs }}",
+                            conta_numero: "{{ c.conta }}",
+                            conta_digito: "{{ c.digito|default:""|escapejs }}",
+                            tipo_conta_bancaria: "{{ c.tipo_conta_bancaria }}",
+                            nome_conta: "{{ c.nome_conta|default:""|escapejs }}",
+                            saldo_inicial: "{{ c.saldo_inicial|stringformat:"0.2f" }}",
+                            carteira: "{{ c.carteira|default:""|escapejs }}",
+                            convenio: "{{ c.convenio|default:""|escapejs }}",
+                            chave_pix: "{{ c.chave_pix|default:""|escapejs }}",
+                            provedor_boleto: "{{ c.provedor_boleto }}",
+                            ambiente_boleto: "{{ c.ambiente_boleto }}",
+                            api_client_id: "{{ c.api_client_id|default:""|escapejs }}",
+                            multa_padrao: "{{ c.multa_padrao|stringformat:"0.2f" }}",
+                            juros_padrao: "{{ c.juros_padrao|stringformat:"0.2f" }}",
+                            instrucoes_boleto: "{{ c.instrucoes_boleto|default:""|escapejs }}",
+                            ativo: {{ c.inativo|yesno:"false,true" }}
+                        })'
+                        class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+                    <i class="fas fa-pen"></i>
+                </button>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400">
+            Nenhuma conta bancária cadastrada ainda. Clique em <strong>Nova Conta Bancária</strong> para começar.
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Modal Criar / Editar Conta Bancária -->
+    <div x-show="modalAberto" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
+        <div @click.away="modalAberto = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-6">
+            <div class="px-6 py-4 bg-[#0f2b48] text-white flex items-center justify-between">
+                <h3 class="text-sm font-bold" x-text="form.pk ? 'Editar Conta Bancária & API Boletos' : 'Nova Conta Bancária'"></h3>
+                <button type="button" @click="modalAberto = false" class="text-slate-300 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <form method="post" action="{% url 'cadastros:conta_bancaria_salvar' %}" class="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+                {% csrf_token %}
+                <input type="hidden" name="pk" :value="form.pk">
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-5">
+                        <label class="block font-semibold text-slate-700 mb-1">Banco *</label>
+                        <select name="codigo_banco" x-model="form.codigo_banco" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                            {% for cod, nome in bancos_padrao %}
+                            <option value="{{ cod }}">{{ cod|stringformat:"03d" }} - {{ nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block font-semibold text-slate-700 mb-1">Apelido da Conta *</label>
+                        <input type="text" name="nome_conta" x-model="form.nome_conta" required placeholder="Ex.: Inter Empresa, Sicoob Matriz"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block font-semibold text-slate-700 mb-1">Tipo</label>
+                        <select name="tipo_conta_bancaria" x-model="form.tipo_conta_bancaria" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                            {% for cod, label in tipos_conta %}
+                            <option value="{{ cod }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-3">
+                        <label class="block font-semibold text-slate-700 mb-1">Agência *</label>
+                        <input type="text" name="agencia_numero" x-model="form.agencia_numero" required placeholder="0001"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block font-semibold text-slate-700 mb-1">DV</label>
+                        <input type="text" name="agencia_digito" x-model="form.agencia_digito" maxlength="1"
+                               class="w-full px-2 py-2 border border-slate-300 rounded-lg text-center">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block font-semibold text-slate-700 mb-1">Número Conta *</label>
+                        <input type="text" name="conta_numero" x-model="form.conta_numero" required placeholder="123456"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block font-semibold text-slate-700 mb-1">DV</label>
+                        <input type="text" name="conta_digito" x-model="form.conta_digito" maxlength="2"
+                               class="w-full px-2 py-2 border border-slate-300 rounded-lg text-center">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block font-semibold text-slate-700 mb-1">Saldo Inicial (R$)</label>
+                        <input type="number" step="0.01" name="saldo_inicial" x-model="form.saldo_inicial"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold">
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-3 space-y-3">
+                    <h4 class="font-bold text-indigo-800 uppercase text-[11px] flex items-center gap-1.5">
+                        <i class="fas fa-barcode"></i>Configuração de Boletos via API
+                    </h4>
+                    <div class="grid grid-cols-12 gap-3">
+                        <div class="col-span-5">
+                            <label class="block font-semibold text-slate-700 mb-1">Provedor API Boleto</label>
+                            <select name="provedor_boleto" x-model="form.provedor_boleto" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                                {% for cod, label in provedores_boleto %}
+                                <option value="{{ cod }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block font-semibold text-slate-700 mb-1">Ambiente</label>
+                            <select name="ambiente_boleto" x-model="form.ambiente_boleto" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                                {% for cod, label in ambientes_boleto %}
+                                <option value="{{ cod }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block font-semibold text-slate-700 mb-1">Carteira</label>
+                            <input type="text" name="carteira" x-model="form.carteira" placeholder="109" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block font-semibold text-slate-700 mb-1">Convênio</label>
+                            <input type="text" name="convenio" x-model="form.convenio" class="w-full px-2.5 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-3">
+                        <div class="col-span-4">
+                            <label class="block font-semibold text-slate-700 mb-1">Client ID / Posto</label>
+                            <input type="text" name="api_client_id" x-model="form.api_client_id" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div class="col-span-4">
+                            <label class="block font-semibold text-slate-700 mb-1">Client Secret / Bearer</label>
+                            <input type="password" name="api_client_secret" placeholder="Deixe vazio p/ manter" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div class="col-span-4">
+                            <label class="block font-semibold text-slate-700 mb-1">API Key / Token</label>
+                            <input type="password" name="api_token_chave" placeholder="Deixe vazio p/ manter" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-3">
+                        <div class="col-span-6">
+                            <label class="block font-semibold text-slate-700 mb-1">Chave Pix (Boleto Híbrido)</label>
+                            <input type="text" name="chave_pix" x-model="form.chave_pix" placeholder="CNPJ, E-mail ou Chave Aleatória" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block font-semibold text-slate-700 mb-1">Multa (%)</label>
+                            <input type="number" step="0.01" name="multa_padrao" x-model="form.multa_padrao" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block font-semibold text-slate-700 mb-1">Juros (% a.m.)</label>
+                            <input type="number" step="0.01" name="juros_padrao" x-model="form.juros_padrao" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Instruções Padrão do Boleto</label>
+                        <textarea name="instrucoes_boleto" x-model="form.instrucoes_boleto" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></textarea>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                    <label class="flex items-center gap-2 font-semibold text-slate-700">
+                        <input type="checkbox" name="ativo" x-model="form.ativo" class="rounded">
+                        Conta Ativa
+                    </label>
+                    <div class="flex gap-2">
+                        <button type="button" @click="modalAberto = false" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold">Cancelar</button>
+                        <button type="submit" class="px-5 py-2 rounded-lg bg-[#0f2b48] hover:bg-[#153a61] text-white font-bold">
+                            <i class="fas fa-save mr-1"></i>Salvar Conta
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function contasBancariasApp() {
+    return {
+        modalAberto: false,
+        form: {
+            pk: '', codigo_banco: 77, nome_banco: '', agencia_numero: '0001', agencia_digito: '',
+            conta_numero: '', conta_digito: '', tipo_conta_bancaria: 'CC', nome_conta: '',
+            saldo_inicial: '0.00', carteira: '109', convenio: '', chave_pix: '',
+            provedor_boleto: 'SIMULADO', ambiente_boleto: 'H', api_client_id: '',
+            multa_padrao: '2.00', juros_padrao: '1.00',
+            instrucoes_boleto: 'Não receber após 30 dias do vencimento. Sujeito a multa e juros.',
+            ativo: true,
+        },
+        abrirModalNova() {
+            this.form = {
+                pk: '', codigo_banco: 77, nome_banco: '', agencia_numero: '0001', agencia_digito: '',
+                conta_numero: '', conta_digito: '', tipo_conta_bancaria: 'CC', nome_conta: '',
+                saldo_inicial: '0.00', carteira: '109', convenio: '', chave_pix: '',
+                provedor_boleto: 'SIMULADO', ambiente_boleto: 'H', api_client_id: '',
+                multa_padrao: '2.00', juros_padrao: '1.00',
+                instrucoes_boleto: 'Não receber após 30 dias do vencimento. Sujeito a multa e juros.',
+                ativo: true,
+            };
+            this.modalAberto = true;
+        },
+        abrirModalEditar(c) {
+            this.form = { ...c };
+            this.modalAberto = true;
+        }
+    };
+}
+</script>
+{% endblock %}

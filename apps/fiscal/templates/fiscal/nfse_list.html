@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}NFS-e (Serviços){% endblock %}
+{% block page_title %}NFS-e — Notas Fiscais de Serviço (Padrão Nacional){% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <div class="bg-white rounded-xl shadow-sm border p-4 flex flex-wrap items-center justify-between gap-3">
+        <form method="get" class="flex flex-wrap items-center gap-2 flex-1">
+            <input type="text" name="q" value="{{ filtros.q }}"
+                   placeholder="Buscar por número, chave, tomador ou discriminação..."
+                   class="flex-1 min-w-[220px] px-3 py-2 text-sm border rounded-lg">
+            <select name="status" class="px-3 py-2 text-sm border rounded-lg">
+                <option value="">Todos os status</option>
+                {% for cod, label in status_choices %}
+                <option value="{{ cod }}" {% if filtros.status == cod %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-4 py-2 text-sm bg-gray-800 text-white rounded-lg hover:bg-gray-900">
+                <i class="fas fa-search mr-1"></i>Filtrar
+            </button>
+        </form>
+
+        <a href="{% url 'fiscal:nfse_create' %}"
+           class="px-4 py-2 text-sm font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-sm">
+            <i class="fas fa-plus mr-1"></i>Nova NFS-e Avulsa
+        </a>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left">NFS-e / DPS</th>
+                        <th class="px-4 py-3 text-left">Tomador (Cliente)</th>
+                        <th class="px-4 py-3 text-left">Origem / Serviço</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Valor</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y">
+                    {% for n in notas %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <a href="{% url 'fiscal:nfse_detail' n.pk %}" class="font-bold text-blue-700 hover:underline">
+                                {% if n.numero_nfse %}NFS-e #{{ n.numero_nfse }}{% else %}DPS #{{ n.numero_dps }}{% endif %}
+                            </a>
+                            <div class="text-xs text-gray-400">{{ n.data_emissao|date:"d/m/Y H:i" }}</div>
+                        </td>
+                        <td class="px-4 py-3 font-medium text-gray-800">{{ n.tomador.nome }}</td>
+                        <td class="px-4 py-3 text-xs text-gray-600">
+                            <div>LC 116: <strong>{{ n.c_trib_nac }}</strong>{% if n.ordem_servico %} · OS {{ n.ordem_servico.numero }}{% endif %}</div>
+                            <div class="text-gray-400 truncate max-w-xs">{{ n.discriminacao }}</div>
+                        </td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold
+                                {% if n.status == 'AUTORIZADO' %}bg-emerald-100 text-emerald-800
+                                {% elif n.status == 'REJEITADO' or n.status == 'CANCELADO' %}bg-red-100 text-red-800
+                                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                                {{ n.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold whitespace-nowrap">R$ {{ n.valor_liquido|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                            <a href="{% url 'fiscal:nfse_detail' n.pk %}" class="text-blue-600 hover:text-blue-800" title="Abrir"><i class="fas fa-eye"></i></a>
+                            <a href="{% url 'fiscal:nfse_danfse' n.pk %}" target="_blank" class="text-red-600 hover:text-red-800" title="DANFSE PDF"><i class="fas fa-file-pdf"></i></a>
+                            <a href="{% url 'fiscal:nfse_xml' n.pk %}" class="text-gray-600 hover:text-gray-900" title="Baixar XML"><i class="fas fa-code"></i></a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center text-gray-400">Nenhuma NFS-e emitida ainda.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

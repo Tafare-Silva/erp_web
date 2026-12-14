@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+{% block title %}Pedido {{ pedido.numero_formatado }}{% endblock %}
+{% block page_title %}Pedido de Venda {{ pedido.numero_formatado }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-5">
+    <!-- Barra de Ações -->
+    <div class="bg-white rounded-xl shadow-sm border p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center gap-3">
+                <h2 class="text-xl font-bold text-gray-900">{{ pedido.numero_formatado }}</h2>
+                <span class="px-3 py-1 rounded-full text-xs font-bold
+                    {% if pedido.situacao == 'CONFIRMADO' %}bg-emerald-100 text-emerald-800
+                    {% elif pedido.situacao == 'CANCELADO' %}bg-red-100 text-red-800
+                    {% else %}bg-amber-100 text-amber-800{% endif %}">
+                    {{ pedido.get_situacao_display }}
+                </span>
+                <span class="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600">{{ pedido.get_origem_display }}</span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">
+                Criado em {{ pedido.data_criacao|date:"d/m/Y H:i" }}
+                {% if pedido.orcamento %} · Origem: <a href="{% url 'servicos:orcamento_detail' pedido.orcamento.pk_chave %}" class="text-blue-600 hover:underline">{{ pedido.orcamento.numero }}</a>{% endif %}
+                {% if pedido.confirmado_em %} · Confirmado em {{ pedido.confirmado_em|date:"d/m/Y H:i" }}{% endif %}
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            {% if pedido.pode_editar %}
+            <a href="{% url 'servicos:pedido_update' pedido.pk_chave %}"
+               class="px-3.5 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <i class="fas fa-edit mr-1"></i>Editar Pedido
+            </a>
+            {% endif %}
+
+            <a href="{% url 'servicos:pedido_print' pedido.pk_chave %}" target="_blank"
+               class="px-3.5 py-2 text-xs font-semibold border rounded-lg text-gray-700 hover:bg-gray-50">
+                <i class="fas fa-print mr-1"></i>Imprimir A4
+            </a>
+
+            <a href="{{ whatsapp_url }}" target="_blank" rel="noopener"
+               class="px-3.5 py-2 text-xs font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
+                <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+            </a>
+
+            <a href="{% url 'servicos:pedido_list' %}"
+               class="px-3 py-2 text-xs border rounded-lg text-gray-600 hover:bg-gray-50">Voltar</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 space-y-5">
+            <!-- Cliente / Comercial / Frete -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div>
+                    <p class="text-xs uppercase font-bold text-gray-400">Cliente</p>
+                    <p class="font-bold text-gray-900">{{ pedido.movimentacao.pessoa.nome }}</p>
+                    <p class="text-xs text-gray-500">{{ pedido.movimentacao.pessoa.cpf_cnpj|default:"" }}</p>
+                    <p class="text-xs text-gray-500">{{ pedido.movimentacao.pessoa.celular_principal|default:pedido.movimentacao.pessoa.telefone_fixo|default:"" }}</p>
+                </div>
+                <div>
+                    <p class="text-xs uppercase font-bold text-gray-400">Pagamento</p>
+                    <p class="font-semibold text-gray-800">{{ pedido.get_condicao_pagamento_display }}{% if pedido.forma_pagamento %} · {{ pedido.forma_pagamento.tipo_pagamento }}{% endif %}</p>
+                    <p class="text-xs text-gray-500">{{ pedido.parcelas }}x{% if pedido.primeiro_vencimento %} · 1º venc: {{ pedido.primeiro_vencimento|date:"d/m/Y" }}{% endif %}</p>
+                    {% if pedido.movimentacao.vendedor %}<p class="text-xs text-gray-500">Vendedor: {{ pedido.movimentacao.vendedor.nome }}</p>{% endif %}
+                </div>
+                <div>
+                    <p class="text-xs uppercase font-bold text-gray-400">Entrega / Frete</p>
+                    <p class="text-xs font-semibold text-gray-800">{{ pedido.get_modalidade_frete_display }}</p>
+                    {% if pedido.transportadora %}<p class="text-xs text-gray-500">Transp.: {{ pedido.transportadora.nome }}</p>{% endif %}
+                    {% if pedido.data_entrega_prevista %}<p class="text-xs text-gray-500">Previsão: {{ pedido.data_entrega_prevista|date:"d/m/Y" }}</p>{% endif %}
+                </div>
+            </div>
+
+            <!-- Itens -->
+            <div class="bg-white rounded-xl shadow-sm border p-5">
+                <h3 class="text-sm font-bold text-gray-800 mb-3">Itens do Pedido</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                            <tr>
+                                <th class="px-3 py-2 text-left">Produto</th>
+                                <th class="px-3 py-2 text-center">Qtd</th>
+                                <th class="px-3 py-2 text-right">Unit.</th>
+                                <th class="px-3 py-2 text-right">Desc.</th>
+                                <th class="px-3 py-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y">
+                            {% for item in itens %}
+                            <tr>
+                                <td class="px-3 py-2 font-medium text-gray-800">{{ item.produto.nome }}</td>
+                                <td class="px-3 py-2 text-center">{{ item.quantidade|floatformat:2|cut:"-" }}</td>
+                                <td class="px-3 py-2 text-right">R$ {{ item.vr_unitario_bruto|floatformat:2|cut:"-" }}</td>
+                                <td class="px-3 py-2 text-right">R$ {{ item.vr_desconto_total|floatformat:2 }}</td>
+                                <td class="px-3 py-2 text-right font-semibold">R$ {{ item.vr_total_liquido|floatformat:2|cut:"-" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pt-3 mt-3 border-t flex flex-wrap justify-end gap-6 text-sm">
+                    <span>Subtotal: <strong>R$ {{ pedido.subtotal_itens|floatformat:2 }}</strong></span>
+                    {% if pedido.frete > 0 %}<span>Frete: <strong>R$ {{ pedido.frete|floatformat:2 }}</strong></span>{% endif %}
+                    {% if pedido.movimentacao.vr_desconto > 0 %}<span class="text-red-600">Desconto: <strong>- R$ {{ pedido.movimentacao.vr_desconto|floatformat:2 }}</strong></span>{% endif %}
+                    <span class="text-base font-bold text-blue-700">Total: R$ {{ pedido.total|floatformat:2 }}</span>
+                </div>
+            </div>
+
+            {% if pedido.observacoes or pedido.observacoes_internas %}
+            <div class="bg-white rounded-xl shadow-sm border p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div>
+                    <p class="text-xs uppercase font-bold text-gray-400">Observações</p>
+                    <p class="text-gray-700 whitespace-pre-line">{{ pedido.observacoes|default:"—" }}</p>
+                </div>
+                <div>
+                    <p class="text-xs uppercase font-bold text-gray-400">Observações Internas</p>
+                    <p class="text-gray-600 whitespace-pre-line">{{ pedido.observacoes_internas|default:"—" }}</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Lateral: Confirmação e Emissão Fiscal -->
+        <div class="space-y-5">
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <h3 class="text-sm font-bold text-gray-800 border-b pb-2">
+                    <i class="fas fa-bolt text-amber-500 mr-2"></i>Ações do Pedido
+                </h3>
+
+                {% if pedido.pode_confirmar %}
+                <form method="post" action="{% url 'servicos:pedido_confirmar' pedido.pk_chave %}">
+                    {% csrf_token %}
+                    <button type="submit" onclick="return confirm('Confirmar pedido? Isso baixará o estoque e lançará no Contas a Receber.')"
+                            class="w-full py-2.5 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">
+                        <i class="fas fa-check-circle mr-1"></i>Confirmar Pedido (Estoque + Financeiro)
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if pedido.situacao == 'CONFIRMADO' %}
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-900">
+                    <strong>Pedido confirmado!</strong> Estoque baixado e títulos gerados no Contas a Receber.
+                </div>
+                <form method="post" action="{% url 'fiscal:emitir_nfe_da_venda' pedido.movimentacao_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="modelo" value="55">
+                    <button type="submit" class="w-full py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        <i class="fas fa-file-invoice mr-1"></i>Emitir NF-e (Modelo 55)
+                    </button>
+                </form>
+                <form method="post" action="{% url 'fiscal:emitir_nfe_da_venda' pedido.movimentacao_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="modelo" value="65">
+                    <button type="submit" class="w-full py-2 text-xs font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700">
+                        <i class="fas fa-receipt mr-1"></i>Emitir NFC-e (Modelo 65)
+                    </button>
+                </form>
+                {% endif %}
+
+                {% if pedido.pode_cancelar %}
+                <form method="post" action="{% url 'servicos:pedido_cancelar' pedido.pk_chave %}">
+                    {% csrf_token %}
+                    <button type="submit" onclick="return confirm('Cancelar este pedido? Se confirmado, estornará estoque e financeiro.')"
+                            class="w-full py-2 text-xs font-semibold border border-red-300 text-red-700 rounded-lg hover:bg-red-50">
+                        <i class="fas fa-ban mr-1"></i>Cancelar Pedido
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

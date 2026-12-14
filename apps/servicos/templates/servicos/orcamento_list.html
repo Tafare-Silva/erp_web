@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}Orçamentos{% endblock %}
+{% block page_title %}Orçamentos{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <form method="get" class="flex flex-wrap items-end gap-2">
+            <input type="text" name="q" value="{{ filtros.q }}" placeholder="Número, cliente ou CPF/CNPJ..."
+                   class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <select name="situacao" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <option value="">Todas as situações</option>
+                {% for value, label in situacoes %}
+                <option value="{{ value }}" {% if filtros.situacao == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <input type="date" name="data_ini" value="{{ filtros.data_ini }}" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <input type="date" name="data_fim" value="{{ filtros.data_fim }}" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+            <button type="submit" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-semibold">
+                <i class="fas fa-search mr-1"></i>Filtrar
+            </button>
+        </form>
+        <a href="{% url 'servicos:orcamento_create' %}" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold">
+            <i class="fas fa-plus mr-1"></i>Novo Orçamento
+        </a>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-gray-500 border-b bg-gray-50">
+                        <th class="px-5 py-3">Número</th>
+                        <th class="px-5 py-3">Cliente</th>
+                        <th class="px-5 py-3">Emissão</th>
+                        <th class="px-5 py-3">Validade</th>
+                        <th class="px-5 py-3">Situação</th>
+                        <th class="px-5 py-3 text-right">Total</th>
+                        <th class="px-5 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for orcamento in orcamentos %}
+                    <tr class="border-b last:border-0 hover:bg-gray-50 cursor-pointer" onclick="window.location='{% url 'servicos:orcamento_detail' orcamento.pk_chave %}'">
+                        <td class="px-5 py-3 font-mono text-xs font-semibold">
+                            <a href="{% url 'servicos:orcamento_detail' orcamento.pk_chave %}" class="text-blue-600 hover:text-blue-800 hover:underline" title="Abrir orçamento">{{ orcamento.numero }}</a>
+                        </td>
+                        <td class="px-5 py-3">
+                            <span class="font-medium text-gray-800">{{ orcamento.cliente_nome }}</span>
+                            {% if orcamento.cliente_documento %}
+                            <div class="text-xs text-gray-500">{{ orcamento.cliente_documento }}</div>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3">{{ orcamento.data_emissao|date:"d/m/Y" }}</td>
+                        <td class="px-5 py-3">
+                            {{ orcamento.data_validade|date:"d/m/Y"|default:"—" }}
+                            {% if orcamento.vencido and orcamento.situacao != 'CONVERTIDO' %}
+                            <span class="ml-1 text-[10px] font-bold text-red-600 uppercase">vencido</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3">
+                            <span class="px-2 py-1 rounded-full text-xs font-semibold
+                                {% if orcamento.situacao == 'APROVADO' %}bg-emerald-100 text-emerald-700
+                                {% elif orcamento.situacao == 'ENVIADO' %}bg-blue-100 text-blue-700
+                                {% elif orcamento.situacao == 'REPROVADO' or orcamento.situacao == 'EXPIRADO' %}bg-red-100 text-red-700
+                                {% elif orcamento.situacao == 'CONVERTIDO' %}bg-purple-100 text-purple-700
+                                {% else %}bg-gray-100 text-gray-700{% endif %}">
+                                {{ orcamento.get_situacao_display }}
+                            </span>
+                        </td>
+                        <td class="px-5 py-3 text-right font-semibold">R$ {{ orcamento.total|floatformat:2 }}</td>
+                        <td class="px-5 py-3 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+                             <a href="{% url 'servicos:orcamento_detail' orcamento.pk_chave %}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold" title="Abrir orçamento">
+                                 <i class="fas fa-folder-open"></i><span>Abrir</span>
+                             </a>
+                             <a href="{% url 'servicos:orcamento_print' orcamento.pk_chave 'completa' %}" target="_blank" class="inline-flex items-center px-2 py-1.5 text-slate-500 hover:text-slate-700" title="Imprimir">
+                                 <i class="fas fa-print"></i>
+                             </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="px-5 py-6 text-center text-gray-400">Nenhum orçamento encontrado.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <div class="flex items-center justify-between mt-4 text-sm text-slate-600">
+        <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        <div class="flex gap-2">
+            {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}&q={{ filtros.q }}&situacao={{ filtros.situacao }}&data_ini={{ filtros.data_ini }}&data_fim={{ filtros.data_fim }}"
+               class="px-3 py-1.5 border rounded-lg hover:bg-white">Anterior</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}&q={{ filtros.q }}&situacao={{ filtros.situacao }}&data_ini={{ filtros.data_ini }}&data_fim={{ filtros.data_fim }}"
+               class="px-3 py-1.5 border rounded-lg hover:bg-white">Próxima</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

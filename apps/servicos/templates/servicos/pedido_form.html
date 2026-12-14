@@ -1,0 +1,384 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+{% block page_title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div x-data="pedidoDetalhadoApp()" class="max-w-6xl mx-auto space-y-5">
+    <form method="post" @submit="validarEnvio($event)" class="space-y-5">
+        {% csrf_token %}
+        <input type="hidden" name="pessoa" :value="clienteId">
+        <input type="hidden" name="itens_json" :value="JSON.stringify(itens)">
+
+        <!-- Barra Superior -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl shadow-sm border p-4">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800">
+                    {% if pedido %}Pedido {{ pedido.numero_formatado }}{% else %}Novo Pedido de Venda Detalhado{% endif %}
+                </h2>
+                <p class="text-xs text-gray-500">Monte o pedido com produtos, descontos, frete e condições comerciais para confirmação, impressão A4 ou NF-e.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="{% if pedido %}{% url 'servicos:pedido_detail' pedido.pk_chave %}{% else %}{% url 'servicos:pedido_list' %}{% endif %}"
+                   class="px-4 py-2 text-sm border rounded-lg text-gray-700 hover:bg-gray-50">Cancelar</a>
+                <button type="submit"
+                        class="px-5 py-2 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-sm">
+                    <i class="fas fa-save mr-1"></i> {% if pedido %}Salvar Pedido{% else %}Criar Pedido{% endif %}
+                </button>
+            </div>
+        </div>
+
+        <!-- Bloco 1: Cliente e Vendedor -->
+        <div class="bg-white rounded-xl shadow-sm border p-5 space-y-4">
+            <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wide border-b pb-2">
+                <i class="fas fa-user text-blue-600 mr-2"></i>1. Cliente e Comercial
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div class="md:col-span-6 relative">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-gray-600">Cliente *</label>
+                        <button type="button" @click="novoClienteRapido()"
+                                class="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline">
+                            <i class="fas fa-user-plus mr-1"></i>+ Novo Cliente
+                        </button>
+                    </div>
+                    <input type="text" x-model="buscaCliente" @input.debounce.250ms="buscarClientes()"
+                           @keydown.arrow-down.prevent="moverCliente(1)"
+                           @keydown.arrow-up.prevent="moverCliente(-1)"
+                           @keydown.enter.prevent="confirmarClienteTeclado()"
+                           @keydown.escape="resultadosClientes = []; idxCliente = -1"
+                           placeholder="Digite nome ou CPF/CNPJ (use ↑ ↓ e Enter)..." autocomplete="off"
+                           class="w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-500">
+                    <div x-show="resultadosClientes.length > 0" x-ref="listaClientes" @click.away="resultadosClientes = []; idxCliente = -1"
+                         class="absolute z-20 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-56 overflow-y-auto">
+                        <template x-for="(c, idx) in resultadosClientes" :key="c.id">
+                            <button type="button" @click="selecionarCliente(c)" @mouseenter="idxCliente = idx"
+                                    :class="idxCliente === idx ? 'bg-blue-100 text-blue-900' : 'hover:bg-blue-50'"
+                                    class="w-full text-left px-3 py-2 border-b last:border-0 text-sm transition-colors">
+                                <div class="font-medium text-gray-800" x-text="c.nome"></div>
+                                <div class="text-xs text-gray-500">
+                                    <span x-text="c.cpf_cnpj"></span>
+                                    <span x-show="c.telefone" x-text="' · ' + c.telefone"></span>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+                    <div x-show="clienteId" class="mt-1 text-xs text-emerald-700 flex items-center justify-between">
+                        <span><i class="fas fa-check-circle mr-1"></i>Cliente: <strong x-text="clienteNome"></strong></span>
+                        <button type="button" @click="limparCliente()" class="text-red-500 hover:underline">Trocar</button>
+                    </div>
+                </div>
+
+                <div class="md:col-span-3">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Vendedor</label>
+                    <select name="vendedor" class="w-full px-3 py-2 text-sm border rounded-lg">
+                        <option value="">-- Opcional --</option>
+                        {% for v in vendedores %}
+                        <option value="{{ v.chave }}" {% if pedido and pedido.movimentacao.vendedor_id == v.chave %}selected{% endif %}>{{ v.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="md:col-span-3">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Previsão de Entrega</label>
+                    <input type="date" name="data_entrega_prevista"
+                           value="{% if pedido and pedido.data_entrega_prevista %}{{ pedido.data_entrega_prevista|date:'Y-m-d' }}{% endif %}"
+                           class="w-full px-3 py-2 text-sm border rounded-lg">
+                </div>
+            </div>
+        </div>
+
+        <!-- Bloco 2: Produtos -->
+        <div class="bg-white rounded-xl shadow-sm border p-5 space-y-4">
+            <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wide border-b pb-2">
+                <i class="fas fa-boxes text-blue-600 mr-2"></i>2. Itens do Pedido
+            </h3>
+
+            <div class="bg-blue-50/70 border border-blue-100 rounded-lg p-3 relative">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="block text-xs font-bold text-blue-900">Adicionar Produto</label>
+                    <button type="button" @click="novoProdutoRapido()"
+                            class="text-[11px] font-bold text-blue-700 hover:text-blue-900 hover:underline">
+                        <i class="fas fa-plus-circle mr-1"></i>+ Novo Produto
+                    </button>
+                </div>
+                <input type="text" x-model="buscaProduto" @input.debounce.250ms="buscarProdutos()"
+                       @keydown.arrow-down.prevent="moverProduto(1)"
+                       @keydown.arrow-up.prevent="moverProduto(-1)"
+                       @keydown.enter.prevent="confirmarProdutoTeclado()"
+                       @keydown.escape="resultadosProdutos = []; idxProduto = -1"
+                       placeholder="Busque por nome, código ou código de barras (use ↑ ↓ e Enter)..." autocomplete="off"
+                       class="w-full px-3 py-2 text-sm bg-white border rounded-lg">
+                <div x-show="resultadosProdutos.length > 0" x-ref="listaProdutos" @click.away="resultadosProdutos = []; idxProduto = -1"
+                     class="absolute left-3 right-3 z-20 mt-1 bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                    <template x-for="(p, idx) in resultadosProdutos" :key="p.id">
+                        <button type="button" @click="adicionarProduto(p)" @mouseenter="idxProduto = idx"
+                                :class="idxProduto === idx ? 'bg-blue-100 text-blue-900' : 'hover:bg-blue-50'"
+                                class="w-full text-left px-3 py-2 border-b last:border-0 flex items-center justify-between text-xs transition-colors">
+                            <div>
+                                <div class="font-semibold text-gray-800" x-text="p.nome"></div>
+                                <div class="text-gray-500">
+                                    Cód: <span x-text="p.id"></span> · Estoque: <strong x-text="p.estoque"></strong>
+                                </div>
+                            </div>
+                            <span class="font-bold text-blue-700 ml-2" x-text="fmtMoney(p.preco)"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border rounded-lg">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-gray-50 text-xs text-gray-600 uppercase">
+                        <tr>
+                            <th class="px-3 py-2 text-left">Produto</th>
+                            <th class="px-3 py-2 text-center w-24">Qtd</th>
+                            <th class="px-3 py-2 text-right w-28">Valor Unit.</th>
+                            <th class="px-3 py-2 text-right w-24">Desc. Item</th>
+                            <th class="px-3 py-2 text-right w-28">Total</th>
+                            <th class="px-2 py-2 text-center w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        <template x-for="(item, idx) in itens" :key="idx">
+                            <tr class="hover:bg-gray-50">
+                                <td class="px-3 py-2">
+                                    <div class="font-medium text-gray-800" x-text="item.nome"></div>
+                                    <div class="text-xs text-gray-400">Cód #<span x-text="item.produto_id"></span></div>
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="number" step="0.01" min="0.01" x-model.number="item.quantidade"
+                                           class="w-20 px-2 py-1 text-sm border rounded text-center">
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="number" step="0.01" min="0" x-model.number="item.vr_unitario"
+                                           class="w-24 px-2 py-1 text-sm border rounded text-right">
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input type="number" step="0.01" min="0" x-model.number="item.vr_desconto"
+                                           class="w-20 px-2 py-1 text-sm border rounded text-right">
+                                </td>
+                                <td class="px-3 py-2 text-right font-semibold text-gray-800"
+                                    x-text="fmtMoney(totalItem(item))"></td>
+                                <td class="px-2 py-2 text-center">
+                                    <button type="button" @click="removerItem(idx)" class="text-red-500 hover:text-red-700">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-if="itens.length === 0">
+                            <tr>
+                                <td colspan="6" class="px-3 py-6 text-center text-gray-400">
+                                    Nenhum produto adicionado ao pedido.
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Bloco 3: Pagamento, Frete e Totais -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Pagamento -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wide border-b pb-2">
+                    <i class="fas fa-credit-card text-blue-600 mr-2"></i>3. Pagamento
+                </h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Condição</label>
+                        <select name="condicao_pagamento" x-model="condicao" class="w-full px-3 py-2 text-sm border rounded-lg">
+                            {% for cod, label in condicoes %}
+                            <option value="{{ cod }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Forma de Pagamento</label>
+                        <select name="forma_pagamento" class="w-full px-3 py-2 text-sm border rounded-lg">
+                            <option value="">-- Selecione --</option>
+                            {% for tp in tipos_pagamento %}
+                            <option value="{{ tp.pk_tipo_pagamento }}" {% if pedido and pedido.forma_pagamento_id == tp.pk_tipo_pagamento %}selected{% endif %}>{{ tp.tipo_pagamento }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Parcelas</label>
+                        <input type="number" name="parcelas" min="1" max="36"
+                               value="{{ pedido.parcelas|default:1 }}"
+                               class="w-full px-3 py-2 text-sm border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">1º Vencimento</label>
+                        <input type="date" name="primeiro_vencimento"
+                               value="{% if pedido and pedido.primeiro_vencimento %}{{ pedido.primeiro_vencimento|date:'Y-m-d' }}{% else %}{{ hoje }}{% endif %}"
+                               class="w-full px-3 py-2 text-sm border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Intervalo (dias)</label>
+                        <input type="number" name="intervalo_dias" min="1" value="{{ pedido.intervalo_dias|default:30 }}"
+                               class="w-full px-3 py-2 text-sm border rounded-lg">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Frete e Totais -->
+            <div class="bg-white rounded-xl shadow-sm border p-5 space-y-3">
+                <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wide border-b pb-2">
+                    <i class="fas fa-truck text-blue-600 mr-2"></i>4. Frete e Valores
+                </h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Modalidade Frete</label>
+                        <select name="modalidade_frete" class="w-full px-3 py-2 text-sm border rounded-lg">
+                            {% for cod, label in modalidades_frete %}
+                            <option value="{{ cod }}" {% if pedido and pedido.modalidade_frete == cod %}selected{% elif not pedido and cod == 9 %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Transportadora</label>
+                        <select name="transportadora" class="w-full px-3 py-2 text-sm border rounded-lg">
+                            <option value="">-- Nenhuma --</option>
+                            {% for t in transportadoras %}
+                            <option value="{{ t.chave }}" {% if pedido and pedido.transportadora_id == t.chave %}selected{% endif %}>{{ t.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Valor Frete (R$)</label>
+                        <input type="number" step="0.01" min="0" name="frete" x-model.number="frete"
+                               class="w-full px-3 py-2 text-sm border rounded-lg text-right">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Desconto Geral (R$)</label>
+                        <input type="number" step="0.01" min="0" name="desconto_total" x-model.number="descontoGeral"
+                               class="w-full px-3 py-2 text-sm border rounded-lg text-right">
+                    </div>
+                </div>
+                <div class="pt-3 border-t flex items-center justify-between text-base">
+                    <span class="text-gray-600">Subtotal Itens: <strong x-text="fmtMoney(subtotalItens)"></strong></span>
+                    <span class="text-xl font-bold text-blue-700">Total: <span x-text="fmtMoney(totalFinal)"></span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Observações -->
+        <div class="bg-white rounded-xl shadow-sm border p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Observações (Impressas no Pedido A4)</label>
+                <textarea name="observacoes" rows="2" class="w-full px-3 py-2 text-sm border rounded-lg">{{ pedido.observacoes|default:'' }}</textarea>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Observações Internas</label>
+                <textarea name="observacoes_internas" rows="2" class="w-full px-3 py-2 text-sm border rounded-lg">{{ pedido.observacoes_internas|default:'' }}</textarea>
+            </div>
+        </div>
+
+        <div class="flex justify-end gap-3">
+            <a href="{% url 'servicos:pedido_list' %}" class="px-5 py-2.5 text-sm border rounded-lg bg-white text-gray-700 hover:bg-gray-50">Cancelar</a>
+            <button type="submit" class="px-6 py-2.5 text-sm font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow">
+                <i class="fas fa-check mr-1"></i> {% if pedido %}Salvar Pedido{% else %}Criar Pedido de Venda{% endif %}
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+function pedidoDetalhadoApp() {
+    return {
+        clienteId: '{{ cliente_selecionado.chave|default:"" }}',
+        clienteNome: '{{ cliente_selecionado.nome|default:""|escapejs }}',
+        buscaCliente: '{{ cliente_selecionado.nome|default:""|escapejs }}',
+        resultadosClientes: [],
+        idxCliente: -1,
+
+        buscaProduto: '',
+        resultadosProdutos: [],
+        idxProduto: -1,
+        itens: {{ itens_json|safe }},
+
+        condicao: '{{ pedido.condicao_pagamento|default:"AV" }}',
+        frete: parseFloat('{{ pedido.frete|default:"0"|stringformat:"f" }}') || 0,
+        descontoGeral: parseFloat('{% if pedido %}{{ pedido.movimentacao.vr_desconto|default:"0"|stringformat:"f" }}{% else %}0{% endif %}') || 0,
+
+        async buscarClientes() {
+            if ((this.buscaCliente || '').trim().length < 2) { this.resultadosClientes = []; this.idxCliente = -1; return; }
+            const r = await fetch(`/servicos/api/clientes/?q=${encodeURIComponent(this.buscaCliente)}`);
+            const d = await r.json();
+            this.resultadosClientes = d.results || [];
+            this.idxCliente = this.resultadosClientes.length ? 0 : -1;
+        },
+        moverCliente(delta) {
+            if (!this.resultadosClientes.length) return;
+            const n = this.resultadosClientes.length;
+            this.idxCliente = (this.idxCliente + delta + n) % n;
+            this.$nextTick(() => {
+                this.$refs.listaClientes?.children?.[this.idxCliente]?.scrollIntoView({ block: 'nearest' });
+            });
+        },
+        confirmarClienteTeclado() {
+            if (this.resultadosClientes.length) {
+                const alvo = this.resultadosClientes[this.idxCliente >= 0 ? this.idxCliente : 0];
+                if (alvo) this.selecionarCliente(alvo);
+            }
+        },
+        novoClienteRapido() {
+            window.ERPCadastroRapido?.abrirCliente(this.buscaCliente, (c) => this.selecionarCliente(c));
+        },
+        selecionarCliente(c) {
+            this.clienteId = c.id; this.clienteNome = c.nome; this.buscaCliente = c.nome; this.resultadosClientes = []; this.idxCliente = -1;
+        },
+        limparCliente() { this.clienteId = ''; this.clienteNome = ''; this.buscaCliente = ''; },
+
+        async buscarProdutos() {
+            if ((this.buscaProduto || '').trim().length < 2) { this.resultadosProdutos = []; this.idxProduto = -1; return; }
+            const r = await fetch(`/servicos/api/produtos/?q=${encodeURIComponent(this.buscaProduto)}`);
+            const d = await r.json();
+            this.resultadosProdutos = d.results || [];
+            this.idxProduto = this.resultadosProdutos.length ? 0 : -1;
+        },
+        moverProduto(delta) {
+            if (!this.resultadosProdutos.length) return;
+            const n = this.resultadosProdutos.length;
+            this.idxProduto = (this.idxProduto + delta + n) % n;
+            this.$nextTick(() => {
+                this.$refs.listaProdutos?.children?.[this.idxProduto]?.scrollIntoView({ block: 'nearest' });
+            });
+        },
+        confirmarProdutoTeclado() {
+            if (this.resultadosProdutos.length) {
+                const alvo = this.resultadosProdutos[this.idxProduto >= 0 ? this.idxProduto : 0];
+                if (alvo) this.adicionarProduto(alvo);
+            }
+        },
+        novoProdutoRapido() {
+            window.ERPCadastroRapido?.abrirProduto(this.buscaProduto, (p) => this.adicionarProduto(p));
+        },
+        adicionarProduto(p) {
+            this.itens.push({
+                produto_id: p.id,
+                nome: p.nome,
+                quantidade: 1,
+                vr_unitario: parseFloat(p.preco || 0),
+                vr_desconto: 0,
+            });
+            this.buscaProduto = ''; this.resultadosProdutos = []; this.idxProduto = -1;
+        },
+        removerItem(idx) { this.itens.splice(idx, 1); },
+        totalItem(item) {
+            return Math.max(0, (parseFloat(item.quantidade || 0) * parseFloat(item.vr_unitario || 0)) - parseFloat(item.vr_desconto || 0));
+        },
+        get subtotalItens() { return this.itens.reduce((s, i) => s + this.totalItem(i), 0); },
+        get totalFinal() { return Math.max(0, this.subtotalItens + (parseFloat(this.frete) || 0) - (parseFloat(this.descontoGeral) || 0)); },
+        fmtMoney(v) { return 'R$ ' + (parseFloat(v || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
+        validarEnvio(ev) {
+            if (!this.clienteId) { ev.preventDefault(); alert('Selecione o cliente.'); return; }
+            if (this.itens.length === 0) { ev.preventDefault(); alert('Adicione pelo menos um produto.'); }
+        }
+    };
+}
+</script>
+{% include 'servicos/_modais_cadastro_rapido.html' %}
+{% endblock %}

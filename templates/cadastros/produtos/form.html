@@ -414,13 +414,28 @@
                 </div>
 
                 <div class="col-span-6 sm:col-span-4 md:col-span-2">
-                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Margem %</label>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Margem Bruta %</label>
                     <input type="number" step="0.01" x-model="margem" @input="calcularPrecoByMargem()"
                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 text-right outline-none"
                            placeholder="0.00">
                 </div>
 
-                <div class="col-span-12 sm:col-span-12 md:col-span-4">
+                <div class="col-span-6 sm:col-span-6 md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Custo Real &amp; Lucro</label>
+                    <button type="button" @click="abrirCustoReal()"
+                            class="w-full px-3 py-2 rounded-lg text-xs font-bold border transition-smooth flex items-center justify-between gap-1.5"
+                            :class="lucroLiquidoValor < 0 ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100' : 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'">
+                        <span class="flex items-center gap-1.5 truncate">
+                            <i class="fas fa-chart-line"></i>
+                            <span>Analisar</span>
+                        </span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-black"
+                              :class="lucroLiquidoValor < 0 ? 'bg-red-200 text-red-900' : 'bg-emerald-100 text-emerald-800'"
+                              x-text="fmtPerc(lucroLiquidoPerc)"></span>
+                    </button>
+                </div>
+
+                <div class="col-span-12 sm:col-span-6 md:col-span-2">
                     <label class="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1">
                         Tipo regulatório <i class="fas fa-question-circle text-slate-400 text-[11px]" title="Categorização para produtos sujeitos a controle especial"></i>
                     </label>
@@ -1181,6 +1196,221 @@
     </div><!-- fim container abas -->
 
 </div><!-- fim max-w -->
+
+<!-- ========================================================================= -->
+<!-- MODAL: ANÁLISE DE CUSTO REAL, PONTO DE EQUILÍBRIO E LUCRATIVIDADE LÍQUIDA -->
+<!-- (Dentro do <form> para persistir os campos de custo junto ao produto)     -->
+<!-- ========================================================================= -->
+<div x-show="modalCustoReal" x-cloak x-transition.opacity
+     class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
+    <div @click.away="modalCustoReal = false"
+         class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden my-6">
+
+        <!-- Cabeçalho Modal -->
+        <div class="px-6 py-4 bg-[#0f2b48] text-white flex items-center justify-between">
+            <div>
+                <h3 class="text-sm md:text-base font-bold flex items-center gap-2">
+                    <i class="fas fa-calculator text-emerald-400"></i>
+                    Análise de Custo Real, Ponto de Equilíbrio e Lucratividade Líquida
+                </h3>
+                <p class="text-[11px] text-slate-300 mt-0.5">
+                    Custo da Nota Fiscal + Impostos/ST + Frete + Rateio da Despesa Operacional da empresa
+                </p>
+            </div>
+            <button type="button" @click="modalCustoReal = false" class="text-slate-300 hover:text-white p-1">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+        </div>
+
+        <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+
+            <!-- KPIs Principais -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Valor Nota Fiscal</div>
+                    <div class="text-base font-black text-slate-800 mt-0.5" x-text="fmtBRL(custoNfVal)"></div>
+                    <div class="text-[10px] text-slate-400">Custo base da NF</div>
+                </div>
+                <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-blue-700 uppercase">Custo Real Aquisição</div>
+                    <div class="text-base font-black text-blue-900 mt-0.5" x-text="fmtBRL(custoRealAquisicao)"></div>
+                    <div class="text-[10px] text-blue-600">NF + ST/Imp + Frete</div>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-amber-800 uppercase">Ponto de Equilíbrio</div>
+                    <div class="text-base font-black text-amber-900 mt-0.5" x-text="fmtBRL(pontoEquilibrio)"></div>
+                    <div class="text-[10px] text-amber-700">Preço mínimo (empate)</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Lucro Bruto</div>
+                    <div class="text-base font-black text-slate-800 mt-0.5" x-text="fmtBRL(lucroBrutoValor)"></div>
+                    <div class="text-[10px] text-slate-500" x-text="'Margem: ' + fmtPerc(lucroBrutoPerc)"></div>
+                </div>
+                <div class="rounded-xl p-3 border"
+                     :class="lucroLiquidoValor < 0 ? 'bg-red-50 border-red-300' : (lucroLiquidoPerc < 10 ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-300')">
+                    <div class="text-[10px] font-bold uppercase"
+                         :class="lucroLiquidoValor < 0 ? 'text-red-700' : 'text-emerald-800'">Lucro Líquido Real</div>
+                    <div class="text-base font-black mt-0.5"
+                         :class="lucroLiquidoValor < 0 ? 'text-red-700' : 'text-emerald-900'"
+                         x-text="fmtBRL(lucroLiquidoValor)"></div>
+                    <div class="text-[10px] font-bold"
+                         :class="lucroLiquidoValor < 0 ? 'text-red-600' : 'text-emerald-700'"
+                         x-text="'Lucratividade: ' + fmtPerc(lucroLiquidoPerc)"></div>
+                </div>
+            </div>
+
+            <!-- Alerta se abaixo do Ponto de Equilíbrio -->
+            <div x-show="precoVendaVal > 0 && precoVendaVal < pontoEquilibrio" x-transition
+                 class="bg-red-50 border border-red-300 rounded-xl p-3 text-xs text-red-800 flex items-center gap-2.5">
+                <i class="fas fa-triangle-exclamation text-red-600 text-base"></i>
+                <span>
+                    <strong>Atenção — Prejuízo!</strong> O preço de venda atual (<strong x-text="fmtBRL(precoVendaVal)"></strong>) está <strong>abaixo do Ponto de Equilíbrio</strong> (<strong x-text="fmtBRL(pontoEquilibrio)"></strong>).
+                </span>
+            </div>
+
+            <!-- Coluna 1: Composição do Custo Real | Coluna 2: Despesa Operacional & Encargos -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+                <!-- Composição do Custo Real de Aquisição -->
+                <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                        <i class="fas fa-truck-ramp-box text-blue-600"></i>
+                        1. Composição do Custo Real (Entrada)
+                    </h4>
+                    <div class="grid grid-cols-2 gap-3 text-xs items-end">
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1 truncate" title="Valor Unitário da Nota Fiscal">Valor Nota Fiscal (R$)</label>
+                            <input type="text" :value="custoNfVal.toFixed(2)" readonly
+                                   class="w-full px-3 py-1.5 bg-slate-200/70 border border-slate-200 rounded-lg font-bold text-slate-700">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1 truncate" title="Impostos na Compra: ICMS-ST, Fronteira, FCP-ST, IPI">ST / Fronteira / IPI (R$)</label>
+                            <input type="number" step="0.0001" min="0" name="custo_impostos_compra"
+                                   x-model.number="custoImpostosCompra"
+                                   class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1 truncate" title="Frete Unitário na Compra">Frete na Compra (R$)</label>
+                            <input type="number" step="0.0001" min="0" name="custo_frete"
+                                   x-model.number="custoFrete"
+                                   class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1 truncate" title="Seguro e Outras Despesas Acessórias Unitárias">Seguro / Outras (R$)</label>
+                            <input type="number" step="0.0001" min="0" name="custo_outras_despesas"
+                                   x-model.number="custoOutrasDespesas"
+                                   class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500">
+                        <i class="fas fa-info-circle text-blue-500 mr-1"></i>
+                        Na importação de <strong>XML de Compra</strong>, ICMS-ST, FCP-ST, IPI, Frete e Seguro já são rateados e preenchidos automaticamente aqui!
+                    </p>
+                </div>
+
+                <!-- Despesa Operacional e Encargos da Venda -->
+                <div class="bg-slate-50/80 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                            <i class="fas fa-building text-indigo-600"></i>
+                            2. Despesa Operacional &amp; Encargos
+                        </h4>
+                        <a href="{% url 'cadastros:despesas_fixas' %}" target="_blank"
+                           class="text-[11px] font-bold text-indigo-600 hover:underline">
+                            <i class="fas fa-sliders mr-1"></i>Despesas Fixas
+                        </a>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2.5 text-xs">
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Desp. Operac. (%)</label>
+                            <input type="number" step="0.01" min="0" max="90" name="percentual_despesa_operacional"
+                                   x-model="percDespOpInput"
+                                   :placeholder="padraoDespOp.toFixed(2)"
+                                   class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                            <div class="text-[10px] text-slate-400 mt-0.5" x-text="'Padrão: ' + padraoDespOp.toFixed(2) + '%'"></div>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Imp. Venda (%)</label>
+                            <input type="number" step="0.01" min="0" max="50" name="percentual_imposto_venda"
+                                   x-model="percImpVendaInput"
+                                   :placeholder="padraoImpVenda.toFixed(2)"
+                                   class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                            <div class="text-[10px] text-slate-400 mt-0.5" x-text="'Padrão: ' + padraoImpVenda.toFixed(2) + '%'"></div>
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-600 mb-1">Taxa / Comis. (%)</label>
+                            <input type="number" step="0.01" min="0" max="50" name="percentual_comissao_taxa"
+                                   x-model="percTaxaInput"
+                                   :placeholder="padraoTaxa.toFixed(2)"
+                                   class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-800">
+                            <div class="text-[10px] text-slate-400 mt-0.5" x-text="'Padrão: ' + padraoTaxa.toFixed(2) + '%'"></div>
+                        </div>
+                    </div>
+
+                    <!-- Botão para definir estes % como padrão global para TODOS os produtos -->
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <span x-show="msgPadraoGlobal" x-text="msgPadraoGlobal" class="text-[11px] font-semibold text-emerald-700"></span>
+                        <span x-show="!msgPadraoGlobal" class="text-[10px] text-slate-400">Deixe em branco para herdar o padrão global.</span>
+                        <button type="button" @click="aplicarPadraoTodosProdutos()" :disabled="salvandoPadraoGlobal"
+                                class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold rounded-lg whitespace-nowrap transition-smooth">
+                            <i class="fas fa-globe mr-1"></i>
+                            <span x-text="salvandoPadraoGlobal ? 'Salvando...' : 'Aplicar p/ todos os produtos'"></span>
+                        </button>
+                    </div>
+
+                    <!-- Resumo em R$ dos descontos sobre o preço de venda -->
+                    <div class="bg-white border border-slate-200 rounded-lg p-2.5 text-[11px] space-y-1 text-slate-700">
+                        <div class="flex justify-between">
+                            <span>Rateio Despesa Operacional (<span x-text="percDespOpEfetivo.toFixed(2) + '%'"></span>):</span>
+                            <strong x-text="fmtBRL(valorDespOp)"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Imposto na Venda (<span x-text="percImpVendaEfetivo.toFixed(2) + '%'"></span>):</span>
+                            <strong x-text="fmtBRL(valorImpVenda)"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Taxa Cartão / Comissão (<span x-text="percTaxaEfetivo.toFixed(2) + '%'"></span>):</span>
+                            <strong x-text="fmtBRL(valorTaxa)"></strong>
+                        </div>
+                        <div class="flex justify-between border-t border-slate-100 pt-1 font-bold text-slate-900">
+                            <span>Custo Total por Unidade Vendida:</span>
+                            <span x-text="fmtBRL(custoTotalVenda)"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Simulador de Preço Sugerido por Lucro Líquido Desejado -->
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div class="text-xs">
+                    <div class="font-bold text-indigo-900"><i class="fas fa-wand-magic-sparkles mr-1"></i>Simulador de Preço por Lucro Líquido Desejado</div>
+                    <p class="text-[11px] text-indigo-700">Informe quanto quer lucrar <strong>líquido (%)</strong> já pagando produto, ST, frete, despesa fixa e impostos:</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="number" step="0.5" min="0" max="80" x-model.number="lucroLiquidoDesejado"
+                           class="w-20 px-2.5 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-bold text-right">
+                    <span class="text-xs font-bold text-indigo-900">%</span>
+                    <div class="px-3 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs font-black text-indigo-900"
+                         x-text="fmtBRL(precoSugeridoLiquido)"></div>
+                    <button type="button" @click="aplicarPrecoSugerido()"
+                            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-smooth">
+                        Aplicar Preço
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Rodapé Modal -->
+        <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+            <span class="text-slate-500">As alterações de custo são salvas ao clicar em <strong>Salvar Alterações</strong> no produto.</span>
+            <button type="button" @click="modalCustoReal = false"
+                    class="px-5 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white font-bold rounded-lg">
+                Concluir Análise
+            </button>
+        </div>
+    </div>
+</div>
 </form>
 
 <!-- ========================================================================= -->
@@ -1345,6 +1575,21 @@ function produtoApp() {
         cestNaoSeAplica: {% if form.cest_isento.value %}true{% else %}false{% endif %},
         produtoDestaque: {% if form.produto_destaque.value %}true{% else %}false{% endif %},
         margem: 0,
+        modalCustoReal: false,
+        precoVendaVal: parseFloat("{{ form.preco_venda.value|default:0|stringformat:'0.4f' }}".replace(',', '.')) || 0,
+        custoNfVal: parseFloat("{{ form.custo_referencia.value|default:0|stringformat:'0.4f' }}".replace(',', '.')) || 0,
+        custoImpostosCompra: parseFloat("{{ form.custo_impostos_compra.value|default:0|stringformat:'0.4f' }}".replace(',', '.')) || 0,
+        custoFrete: parseFloat("{{ form.custo_frete.value|default:0|stringformat:'0.4f' }}".replace(',', '.')) || 0,
+        custoOutrasDespesas: parseFloat("{{ form.custo_outras_despesas.value|default:0|stringformat:'0.4f' }}".replace(',', '.')) || 0,
+        percDespOpInput: "{% if form.percentual_despesa_operacional.value is not None %}{{ form.percentual_despesa_operacional.value|stringformat:'0.2f' }}{% endif %}",
+        percImpVendaInput: "{% if form.percentual_imposto_venda.value is not None %}{{ form.percentual_imposto_venda.value|stringformat:'0.2f' }}{% endif %}",
+        percTaxaInput: "{% if form.percentual_comissao_taxa.value is not None %}{{ form.percentual_comissao_taxa.value|stringformat:'0.2f' }}{% endif %}",
+        padraoDespOp: parseFloat("{{ params_operacional.percentual_despesa_operacional|default:0|stringformat:'0.2f' }}".replace(',', '.')) || 0,
+        padraoImpVenda: parseFloat("{{ params_operacional.percentual_imposto_venda|default:0|stringformat:'0.2f' }}".replace(',', '.')) || 0,
+        padraoTaxa: parseFloat("{{ params_operacional.percentual_taxa_cartao|default:0|stringformat:'0.2f' }}".replace(',', '.')) || 0,
+        lucroLiquidoDesejado: 15,
+        salvandoPadraoGlobal: false,
+        msgPadraoGlobal: '',
         modalAjuste: false,
         ajustando: false,
         estoqueTotal: {{ quantidade_estoque|default:0|stringformat:".2f" }},
@@ -1436,12 +1681,135 @@ function produtoApp() {
         },
 
         recalcularMargem() {
-            const preco = parseFloat(document.getElementById('id_preco_venda')?.value || 0);
-            const custo = parseFloat(document.getElementById('id_custo_referencia')?.value || 0);
+            const preco = parseFloat(document.getElementById('id_preco_venda')?.value || 0) || 0;
+            const custo = parseFloat(document.getElementById('id_custo_referencia')?.value || 0) || 0;
+            this.precoVendaVal = preco;
+            this.custoNfVal = custo;
             if (custo > 0 && preco > 0) {
                 this.margem = parseFloat(((preco - custo) / custo * 100).toFixed(2));
             } else {
                 this.margem = 0;
+            }
+        },
+
+        abrirCustoReal() {
+            this.recalcularMargem();
+            this.modalCustoReal = true;
+        },
+
+        get custoRealAquisicao() {
+            return (Number(this.custoNfVal) || 0)
+                + (Number(this.custoImpostosCompra) || 0)
+                + (Number(this.custoFrete) || 0)
+                + (Number(this.custoOutrasDespesas) || 0);
+        },
+
+        get percDespOpEfetivo() {
+            return (this.percDespOpInput !== '' && this.percDespOpInput !== null)
+                ? (parseFloat(String(this.percDespOpInput).replace(',', '.')) || 0)
+                : this.padraoDespOp;
+        },
+
+        get percImpVendaEfetivo() {
+            return (this.percImpVendaInput !== '' && this.percImpVendaInput !== null)
+                ? (parseFloat(String(this.percImpVendaInput).replace(',', '.')) || 0)
+                : this.padraoImpVenda;
+        },
+
+        get percTaxaEfetivo() {
+            return (this.percTaxaInput !== '' && this.percTaxaInput !== null)
+                ? (parseFloat(String(this.percTaxaInput).replace(',', '.')) || 0)
+                : this.padraoTaxa;
+        },
+
+        get percEncargosTotal() {
+            return this.percDespOpEfetivo + this.percImpVendaEfetivo + this.percTaxaEfetivo;
+        },
+
+        get pontoEquilibrio() {
+            const divisor = 1 - (this.percEncargosTotal / 100);
+            if (this.custoRealAquisicao > 0 && divisor > 0.01) {
+                return this.custoRealAquisicao / divisor;
+            }
+            return this.custoRealAquisicao;
+        },
+
+        get valorDespOp() { return this.precoVendaVal * (this.percDespOpEfetivo / 100); },
+        get valorImpVenda() { return this.precoVendaVal * (this.percImpVendaEfetivo / 100); },
+        get valorTaxa() { return this.precoVendaVal * (this.percTaxaEfetivo / 100); },
+
+        get custoTotalVenda() {
+            return this.custoRealAquisicao + this.valorDespOp + this.valorImpVenda + this.valorTaxa;
+        },
+
+        get lucroBrutoValor() { return this.precoVendaVal - this.custoNfVal; },
+        get lucroBrutoPerc() { return this.precoVendaVal > 0 ? (this.lucroBrutoValor / this.precoVendaVal) * 100 : 0; },
+
+        get lucroLiquidoValor() { return this.precoVendaVal - this.custoTotalVenda; },
+        get lucroLiquidoPerc() { return this.precoVendaVal > 0 ? (this.lucroLiquidoValor / this.precoVendaVal) * 100 : 0; },
+
+        get precoSugeridoLiquido() {
+            const divisor = 1 - ((this.percEncargosTotal + (Number(this.lucroLiquidoDesejado) || 0)) / 100);
+            if (this.custoRealAquisicao > 0 && divisor > 0.01) {
+                return this.custoRealAquisicao / divisor;
+            }
+            return this.pontoEquilibrio;
+        },
+
+        aplicarPrecoSugerido() {
+            if (this.precoSugeridoLiquido > 0) {
+                const precoEl = document.getElementById('id_preco_venda');
+                if (precoEl) {
+                    precoEl.value = this.precoSugeridoLiquido.toFixed(2);
+                    this.recalcularMargem();
+                    this.atualizarChecklist();
+                }
+            }
+        },
+
+        fmtBRL(v) {
+            return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        },
+
+        fmtPerc(v) {
+            return (Number(v) || 0).toFixed(2).replace('.', ',') + '%';
+        },
+
+        async aplicarPadraoTodosProdutos() {
+            if (!confirm(`Aplicar ${this.percDespOpEfetivo.toFixed(2)}% de Despesa Operacional, ${this.percImpVendaEfetivo.toFixed(2)}% de Imposto e ${this.percTaxaEfetivo.toFixed(2)}% de Taxa como padrão para TODOS os produtos?`)) {
+                return;
+            }
+            this.salvandoPadraoGlobal = true;
+            this.msgPadraoGlobal = '';
+            try {
+                const csrf = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+                const resp = await fetch("{% url 'cadastros:api_despesas_fixas_parametros' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                    body: JSON.stringify({
+                        percentual_despesa_operacional: this.percDespOpEfetivo,
+                        percentual_imposto_venda: this.percImpVendaEfetivo,
+                        percentual_taxa_cartao: this.percTaxaEfetivo,
+                        forcar_manual: true,
+                        aplicar_todos_produtos: true,
+                    }),
+                });
+                const data = await resp.json();
+                if (data.ok) {
+                    this.padraoDespOp = data.percentual_despesa_operacional;
+                    this.padraoImpVenda = data.percentual_imposto_venda;
+                    this.padraoTaxa = data.percentual_taxa_cartao;
+                    this.percDespOpInput = '';
+                    this.percImpVendaInput = '';
+                    this.percTaxaInput = '';
+                    this.msgPadraoGlobal = 'Padrão aplicado a todos os produtos!';
+                } else {
+                    alert(data.erro || 'Erro ao salvar padrão global.');
+                }
+            } catch (e) {
+                alert('Erro de comunicação ao salvar padrão global.');
+            } finally {
+                this.salvandoPadraoGlobal = false;
             }
         },
 
@@ -1453,6 +1821,7 @@ function produtoApp() {
                 const precoEl = document.getElementById('id_preco_venda');
                 if (precoEl) {
                     precoEl.value = novoPreco;
+                    this.precoVendaVal = parseFloat(novoPreco) || 0;
                     this.atualizarChecklist();
                 }
             }

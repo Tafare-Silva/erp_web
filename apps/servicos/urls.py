@@ -1,0 +1,47 @@
+from django.urls import path
+
+from .views import api, orcamento_views, os_views
+
+app_name = 'servicos'
+
+urlpatterns = [
+    path('orcamentos/', orcamento_views.orcamento_list, name='orcamento_list'),
+    path('orcamentos/novo/', orcamento_views.orcamento_create, name='orcamento_create'),
+    path('orcamentos/<int:pk>/', orcamento_views.orcamento_detail, name='orcamento_detail'),
+    path('orcamentos/<int:pk>/editar/', orcamento_views.orcamento_update, name='orcamento_update'),
+    path('orcamentos/<int:pk>/itens/adicionar/', orcamento_views.orcamento_item_add, name='orcamento_item_add'),
+    path('orcamentos/<int:pk>/itens/<int:item_pk>/remover/', orcamento_views.orcamento_item_remove, name='orcamento_item_remove'),
+    path('orcamentos/<int:pk>/situacao/', orcamento_views.orcamento_status, name='orcamento_status'),
+    path('orcamentos/<int:pk>/converter/', orcamento_views.orcamento_converter, name='orcamento_converter'),
+    path('orcamentos/<int:pk>/excluir/', orcamento_views.orcamento_excluir, name='orcamento_excluir'),
+    path('orcamentos/<int:pk>/imprimir/<str:modelo>/', orcamento_views.orcamento_print, name='orcamento_print'),
+    path('pedidos/', orcamento_views.pedido_list, name='pedido_list'),
+    path('pedidos/novo/', orcamento_views.pedido_create, name='pedido_create'),
+    path('pedidos/<int:pk>/', orcamento_views.pedido_detail, name='pedido_detail'),
+    path('pedidos/<int:pk>/editar/', orcamento_views.pedido_update, name='pedido_update'),
+    path('pedidos/<int:pk>/confirmar/', orcamento_views.pedido_confirmar, name='pedido_confirmar'),
+    path('pedidos/<int:pk>/cancelar/', orcamento_views.pedido_cancelar, name='pedido_cancelar'),
+    path('pedidos/<int:pk>/imprimir/', orcamento_views.pedido_print, name='pedido_print'),
+    path('os/', os_views.os_list, name='os_list'),
+    path('os/dashboard/', os_views.os_dashboard, name='os_dashboard'),
+    path('os/nova/', os_views.os_create, name='os_create'),
+    path('os/<int:pk>/', os_views.os_detail, name='os_detail'),
+    path('os/<int:pk>/editar/', os_views.os_update, name='os_update'),
+    path('os/<int:pk>/itens/adicionar/', os_views.os_item_add, name='os_item_add'),
+    path('os/<int:pk>/itens/<int:item_pk>/remover/', os_views.os_item_remove, name='os_item_remove'),
+    path('os/<int:pk>/avancar/', os_views.os_avancar, name='os_avancar'),
+    path('os/<int:pk>/anexos/adicionar/', os_views.os_anexo_add, name='os_anexo_add'),
+    path('os/<int:pk>/anexos/<int:anexo_pk>/remover/', os_views.os_anexo_remove, name='os_anexo_remove'),
+    path('os/<int:pk>/excluir/', os_views.os_excluir, name='os_excluir'),
+    path('os/<int:pk>/faturar/', os_views.os_faturar, name='os_faturar'),
+    path('os/<int:pk>/status/', os_views.os_mudar_status, name='os_mudar_status'),
+    path('os/<int:pk>/imprimir/<str:modelo>/', os_views.os_print, name='os_print'),
+    path('api/produtos/', api.buscar_produtos, name='api_produtos'),
+    path('api/produtos/criar/', api.criar_produto_rapido, name='api_produto_criar'),
+    path('api/clientes/', api.buscar_clientes, name='api_clientes'),
+    path('api/clientes/criar/', api.criar_cliente_rapido, name='api_cliente_criar'),
+    path('api/equipamentos/', api.buscar_equipamentos, name='api_equipamentos'),
+    path('api/equipamentos/criar/', api.criar_equipamento, name='api_equipamento_criar'),
+    path('api/equipamentos/<int:pk>/', api.buscar_equipamento, name='api_equipamento'),
+    path('api/historico-objeto/', api.historico_objeto, name='api_historico_objeto'),
+]

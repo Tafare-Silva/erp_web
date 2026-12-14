@@ -147,7 +147,7 @@
                 </div>
 
                 <!-- Comercial -->
-                <div x-data="{ open: {% if '/cadastros/pdv/' in request.path or '/cadastros/vendas/' in request.path or '/cadastros/condicionais/' in request.path %}true{% else %}false{% endif %} }">
+                <div x-data="{ open: {% if '/cadastros/pdv/' in request.path or '/cadastros/vendas/' in request.path or '/cadastros/condicionais/' in request.path or '/servicos/orcamentos/' in request.path or '/servicos/pedidos/' in request.path %}true{% else %}false{% endif %} }">
                     <button @click="sidebarOpen ? open = !open : null"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth"
                             :title="!sidebarOpen ? 'Comercial' : ''">
@@ -162,11 +162,42 @@
                         <a href="{% url 'cadastros:pdv_index' %}" target="_blank" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-cash-register w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">PDV Rápido</span>
                         </a>
+                        <a href="{% url 'servicos:orcamento_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/servicos/orcamentos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-file-invoice-dollar w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Orçamentos</span>
+                        </a>
+                        <a href="{% url 'servicos:pedido_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/servicos/pedidos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-file-signature w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Pedidos de Venda</span>
+                        </a>
                         <a href="{% url 'cadastros:venda_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/vendas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-receipt w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Vendas</span>
                         </a>
                         <a href="{% url 'cadastros:condicional_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/condicionais/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-clipboard-list w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Condicionais</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Serviços -->
+                <div x-data="{ open: {% if '/servicos/os/' in request.path %}true{% else %}false{% endif %} }">
+                    <button @click="sidebarOpen ? open = !open : null"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth"
+                            :title="!sidebarOpen ? 'Serviços' : ''">
+                        <span class="flex items-center min-w-0">
+                            <i class="fas fa-screwdriver-wrench w-5 text-center text-sm flex-shrink-0"></i>
+                            <span x-show="sidebarOpen" x-transition.opacity class="ml-3 text-sm font-medium whitespace-nowrap">Serviços</span>
+                        </span>
+                        <i x-show="sidebarOpen" class="fas fa-chevron-down text-[10px] transition-transform flex-shrink-0"
+                           :class="{ 'rotate-180': open }"></i>
+                    </button>
+                    <div x-show="open && sidebarOpen" x-transition.opacity class="mt-0.5 space-y-0.5 border-l border-sidebar-border ml-[22px] pl-2">
+                        <a href="{% url 'servicos:os_dashboard' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/servicos/os/dashboard/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-gauge w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Dashboard OS</span>
+                        </a>
+                        <a href="{% url 'servicos:os_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/servicos/os/' in request.path and '/dashboard/' not in request.path and '/nova/' not in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-clipboard-list w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Ordens de Serviço</span>
+                        </a>
+                        <a href="{% url 'servicos:os_create' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                            <i class="fas fa-plus w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Nova OS</span>
                         </a>
                     </div>
                 </div>
@@ -237,6 +268,9 @@
                         <a href="{% url 'cadastros:contas_pagar' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/contas-pagar/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-arrow-down text-red-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Contas a Pagar</span>
                         </a>
+                        <a href="{% url 'cadastros:despesas_fixas' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/despesas-fixas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-calendar-check text-amber-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Despesas Fixas</span>
+                        </a>
                         <a href="{% url 'cadastros:contas_receber' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/contas-receber/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-arrow-up text-green-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Contas a Receber</span>
                         </a>
@@ -245,6 +279,15 @@
                         </a>
                         <a href="{% url 'cadastros:caixa_controle' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/caixa/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-cash-register w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Controle de Caixa</span>
+                        </a>
+                        <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/bancos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-university text-sky-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Contas Bancárias</span>
+                        </a>
+                        <a href="{% url 'cadastros:conciliacao_bancaria' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/conciliacao/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-scale-balanced text-indigo-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Conciliação Bancária</span>
+                        </a>
+                        <a href="{% url 'cadastros:boletos_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/boletos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-barcode text-amber-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Boletos Bancários</span>
                         </a>
                     </div>
                 </div>
@@ -264,6 +307,9 @@
                     <div x-show="open && sidebarOpen" x-transition.opacity class="mt-0.5 space-y-0.5 border-l border-sidebar-border ml-[22px] pl-2">
                         <a href="{% url 'fiscal:nfe_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-file-invoice w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">NF-e / NFC-e</span>
+                        </a>
+                        <a href="{% url 'fiscal:nfse_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                            <i class="fas fa-file-contract w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">NFS-e (Serviços)</span>
                         </a>
                         <a href="{% url 'fiscal:nfe_create_manual' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-plus-circle w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Nova NF-e</span>
@@ -438,6 +484,8 @@
                 <a href="/" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Dashboard</a>
                 <a href="{% url 'cadastros:pdv_index' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">PDV Rápido</a>
                 <a href="{% url 'cadastros:venda_list' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Vendas</a>
+                <a href="{% url 'servicos:orcamento_list' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Orçamentos</a>
+                <a href="{% url 'servicos:os_list' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Ordens de Serviço</a>
                 <a href="{% url 'estoque:consulta_estoque' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Estoque</a>
                 <a href="{% url 'cadastros:produto_list' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Produtos</a>
                 <a href="{% url 'cadastros:pessoa_list' %}" class="block px-3 py-2 rounded-lg hover:bg-sidebar-hover text-sm">Pessoas</a>

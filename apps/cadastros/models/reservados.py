@@ -313,6 +313,32 @@ class DivisaoImpostosSaida(models.Model):
         verbose_name='Somar Outras Despesas na BC ICMS-ST'
     )
 
+    # Complementos fiscais e Reforma Tributária (IBS/CBS/IS)
+    csosn = models.CharField(
+        max_length=4, blank=True, default='',
+        verbose_name='CSOSN (Simples Nacional)'
+    )
+    aliquota_fcp = models.DecimalField(
+        max_digits=5, decimal_places=2, default=0,
+        verbose_name='Alíquota FCP (%)'
+    )
+    c_benef = models.CharField(
+        max_length=10, blank=True, default='',
+        verbose_name='Código de Benefício Fiscal (cBenef)'
+    )
+    c_enq_ipi = models.CharField(
+        max_length=3, blank=True, default='999',
+        verbose_name='Código Enquadramento IPI'
+    )
+    cst_ibs_cbs = models.CharField(
+        max_length=3, blank=True, default='',
+        verbose_name='CST IBS/CBS'
+    )
+    c_class_trib = models.CharField(
+        max_length=6, blank=True, default='',
+        verbose_name='Classificação Tributária (cClassTrib)'
+    )
+
     class Meta:
         db_table = 'divisao_impostos_saida'
         verbose_name = 'Divisão de Impostos Saída'

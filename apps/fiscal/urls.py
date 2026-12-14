@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, views_nfse
 
 app_name = 'fiscal'
 
@@ -31,4 +31,20 @@ urlpatterns = [
 
     path('nfe/novo/manual/', views.nfe_create_manual, name='nfe_create_manual'),
     path('venda/<int:pk>/emitir-nfe/', views.emitir_nfe_da_venda, name='emitir_nfe_da_venda'),
+
+    path('inutilizacoes/', views.nfe_inutilizar, name='nfe_inutilizar'),
+    path('nfe/<int:pk>/contingencia/', views.nfce_contingencia, name='nfce_contingencia'),
+    path('contingencias/retransmitir/', views.nfce_retransmitir_contingencias, name='nfce_retransmitir_contingencias'),
+
+    # NFS-e (Padrão Nacional)
+    path('nfse/', views_nfse.nfse_list, name='nfse_list'),
+    path('nfse/nova/', views_nfse.nfse_create, name='nfse_create'),
+    path('nfse/consultar-municipio/', views_nfse.nfse_consultar_municipio, name='nfse_consultar_municipio'),
+    path('nfse/<int:pk>/', views_nfse.nfse_detail, name='nfse_detail'),
+    path('nfse/<int:pk>/emitir/', views_nfse.nfse_emitir, name='nfse_emitir'),
+    path('nfse/<int:pk>/cancelar/', views_nfse.nfse_cancelar, name='nfse_cancelar'),
+    path('nfse/<int:pk>/danfse/', views_nfse.nfse_danfse, name='nfse_danfse'),
+    path('nfse/<int:pk>/xml/', views_nfse.nfse_xml, name='nfse_xml'),
+    path('nfse/<int:pk>/email/', views_nfse.nfse_email, name='nfse_email'),
+    path('os/<int:os_pk>/emitir-nfse/', views_nfse.nfse_da_os, name='nfse_da_os'),
 ]

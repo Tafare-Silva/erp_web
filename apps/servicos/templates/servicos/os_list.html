@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Ordens de Serviço{% endblock %}
+{% block page_title %}Ordens de Serviço{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <!-- Topo e Filtros rápidos -->
+    <div class="bg-white rounded-xl shadow-sm border p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <form method="get" class="flex flex-wrap items-center gap-2 flex-1">
+                <input type="text" name="q" value="{{ filtros.q }}"
+                       placeholder="Buscar por nº OS, cliente, placa, modelo ou defeito..."
+                       class="flex-1 min-w-[220px] px-3 py-2 text-sm border rounded-lg">
+                <select name="tipo_obj" class="px-3 py-2 text-sm border rounded-lg">
+                    <option value="">Todos os tipos</option>
+                    <option value="VEICULO" {% if filtros.tipo_obj == 'VEICULO' %}selected{% endif %}>Veículo</option>
+                    <option value="EQUIPAMENTO" {% if filtros.tipo_obj == 'EQUIPAMENTO' %}selected{% endif %}>Equipamento</option>
+                </select>
+                <select name="situacao" class="px-3 py-2 text-sm border rounded-lg">
+                    <option value="">Todos os status</option>
+                    {% for cod, label in situacoes %}
+                    <option value="{{ cod }}" {% if filtros.situacao == cod %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="px-4 py-2 text-sm bg-gray-800 text-white rounded-lg hover:bg-gray-900">
+                    <i class="fas fa-search mr-1"></i>Filtrar
+                </button>
+            </form>
+
+            <a href="{% url 'servicos:os_create' %}"
+               class="px-4 py-2 text-sm font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-sm">
+                <i class="fas fa-plus mr-1"></i>Nova OS
+            </a>
+        </div>
+
+        <!-- Pills de Status -->
+        <div class="flex flex-wrap gap-1.5 text-xs">
+            <a href="{% url 'servicos:os_list' %}"
+               class="px-2.5 py-1 rounded-full border {% if not filtros.situacao %}bg-gray-800 text-white{% else %}bg-gray-50 text-gray-700 hover:bg-gray-100{% endif %}">
+                Todas
+            </a>
+            {% for cod, label in situacoes %}
+            <a href="?situacao={{ cod }}"
+               class="px-2.5 py-1 rounded-full border {% if filtros.situacao == cod %}bg-blue-600 text-white{% else %}bg-gray-50 text-gray-700 hover:bg-gray-100{% endif %}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Tabela -->
+    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left">OS</th>
+                        <th class="px-4 py-3 text-left">Cliente</th>
+                        <th class="px-4 py-3 text-left">Veículo / Equipamento</th>
+                        <th class="px-4 py-3 text-left">Defeito</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Total</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y">
+                    {% for os in ordens %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <a href="{% url 'servicos:os_detail' os.pk_chave %}" class="font-bold text-blue-700 hover:underline">
+                                {{ os.numero }}
+                            </a>
+                            <div class="text-xs text-gray-400">{{ os.data_abertura|date:"d/m/Y" }}</div>
+                        </td>
+                        <td class="px-4 py-3 font-medium text-gray-800">{{ os.cliente_nome }}</td>
+                        <td class="px-4 py-3">
+                            <div class="font-medium text-gray-800">{{ os.equipamento_descricao }}</div>
+                            {% if os.placa %}
+                            <span class="text-xs font-mono bg-gray-100 px-1.5 py-0.5 rounded">{{ os.placa }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-xs text-gray-600 max-w-xs truncate">{{ os.defeito_relatado }}</td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold
+                                {% if os.situacao == 'CONCLUIDA' or os.situacao == 'ENTREGUE' %}bg-emerald-100 text-emerald-800
+                                {% elif os.situacao == 'CANCELADA' %}bg-red-100 text-red-800
+                                {% elif os.situacao == 'EM_REPARO' or os.situacao == 'APROVADA' %}bg-amber-100 text-amber-800
+                                {% else %}bg-blue-100 text-blue-800{% endif %}">
+                                {{ os.get_situacao_display }}
+                            </span>
+                            {% if os.esta_faturada %}
+                            <div class="text-[11px] text-purple-700 font-semibold mt-0.5">Faturada</div>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold whitespace-nowrap">R$ {{ os.total_cliente|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                            <a href="{% url 'servicos:os_detail' os.pk_chave %}" class="text-blue-600 hover:text-blue-800" title="Abrir">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            <a href="{% url 'servicos:os_update' os.pk_chave %}" class="text-amber-600 hover:text-amber-800" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            <a href="{% url 'servicos:os_print' os.pk_chave 'os' %}" target="_blank" class="text-gray-600 hover:text-gray-900" title="Imprimir">
+                                <i class="fas fa-print"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-4 py-10 text-center text-gray-400">
+                            Nenhuma ordem de serviço encontrada.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

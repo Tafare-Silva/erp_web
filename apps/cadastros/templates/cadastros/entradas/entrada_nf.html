@@ -663,6 +663,10 @@ function entradaNFApp() {
         totalIPI: 0,
         totalFrete: 0,
         totalNF: 0,
+        totaisNF: {},
+        modeloNF: '55',
+        naturezaOperacao: '',
+        ufEmitente: '',
         
         // Pagamentos / Duplicatas da nota (contas a pagar)
         pagamentos: [],
@@ -758,6 +762,10 @@ function entradaNFApp() {
                     this.dataEmissao = data.dados_nf.data_emissao;
                     this.chaveNFe = data.dados_nf.chave_nfe;
                     this.tipoDocumento = data.dados_nf.tipo_documento;
+                    this.modeloNF = data.dados_nf.modelo || '55';
+                    this.naturezaOperacao = data.dados_nf.natureza_operacao || '';
+                    this.ufEmitente = data.dados_nf.uf_emitente || '';
+                    this.totaisNF = data.totais || {};
                     
                     // Fornecedor
                     this.fornecedorSelecionado = {
@@ -779,8 +787,8 @@ function entradaNFApp() {
                         numero: p.numero || ('Parcela ' + (idx + 1)),
                         vencimento: (p.vencimento || '').substring(0, 10),
                         valor: parseFloat(p.valor || 0),
-                        tipo_id: '',
-                        pago: false
+                        tipo_id: p.tipo_id || '',
+                        pago: Boolean(p.pago)
                     }));
                     
                     // CORRIGIDO: Verificar produtos_nao_encontrados ao invés de itens
@@ -818,6 +826,7 @@ function entradaNFApp() {
                         data.produtos_encontrados.forEach(prod => {
                             const custo = parseFloat(prod.valor_unitario || prod.vr_unitario || 0);
                             this.itens.push({
+                                ...prod,
                                 produto_id: prod.produto_id,
                                 nome: prod.produto_nome_sistema,
                                 quantidade: parseFloat(prod.quantidade || 1),
@@ -949,6 +958,7 @@ function entradaNFApp() {
                             if (!cadastrado) return;
                             const custo = parseFloat(xmlProd.valor_unitario || xmlProd.vr_unitario || 0);
                             this.itens.push({
+                                ...xmlProd,
                                 produto_id: cadastrado.produto_id,
                                 nome: cadastrado.nome,
                                 quantidade: parseFloat(xmlProd.quantidade || 1),
@@ -983,6 +993,7 @@ function entradaNFApp() {
                         this.produtosEncontrados.forEach(prod => {
                             const custo = parseFloat(prod.valor_unitario || prod.vr_unitario || 0);
                             this.itens.push({
+                                ...prod,
                                 produto_id: prod.produto_id,
                                 nome: prod.produto_nome_sistema,
                                 quantidade: parseFloat(prod.quantidade || 1),
@@ -1125,26 +1136,34 @@ function entradaNFApp() {
             this.totalIPI = 0;
             this.totalFrete = 0;
             
+            let totalDesconto = 0;
+            let totalSeguro = 0;
+            let totalOutras = 0;
             this.itens.forEach(item => {
                 const subtotal = parseFloat(item.quantidade) * parseFloat(item.vr_unitario);
                 const desconto = parseFloat(item.vr_desconto || 0);
                 const acrescimo = parseFloat(item.vr_acrescimo || 0);
                 const frete = parseFloat(item.vr_frete || 0);
+                const seguro = parseFloat(item.vr_seguro || 0);
+                const outras = parseFloat(item.vr_outras || 0);
                 const icms_st = parseFloat(item.vr_icms_st || 0);
                 
                 // Calcular IPI
                 const bc_ipi = subtotal;
-                const vr_ipi = bc_ipi * (parseFloat(item.aliq_ipi || 0) / 100);
+                const vr_ipi = parseFloat(item.valor_ipi || 0) || (bc_ipi * (parseFloat(item.aliq_ipi || 0) / 100));
                 
-                item.total = subtotal - desconto + acrescimo + frete + icms_st + vr_ipi;
+                item.total = subtotal - desconto + acrescimo + frete + seguro + outras + icms_st + vr_ipi;
                 
                 this.totalProdutos += subtotal;
                 this.totalICMSST += icms_st;
                 this.totalIPI += vr_ipi;
                 this.totalFrete += frete;
+                totalDesconto += desconto;
+                totalSeguro += seguro;
+                totalOutras += outras;
             });
             
-            this.totalNF = this.totalProdutos + this.totalICMSST + this.totalIPI + this.totalFrete;
+            this.totalNF = this.totalProdutos - totalDesconto + this.totalICMSST + this.totalIPI + this.totalFrete + totalSeguro + totalOutras;
         },
         
         adicionarPagamento() {
@@ -1197,11 +1216,15 @@ function entradaNFApp() {
             const payload = {
                 fornecedor_id: this.fornecedorSelecionado.chave,
                 tipo_documento: this.tipoDocumento,
+                modelo: this.modeloNF,
+                natureza_operacao: this.naturezaOperacao,
+                uf_emitente: this.ufEmitente,
                 numero_nf: this.numeroNF,
                 serie_nf: this.serieNF,
                 data_emissao: this.dataEmissao,
                 chave_nfe: this.chaveNFe,
                 valor_total_nf: this.totalNF,
+                totais_nf: this.totaisNF,
                 itens: this.itens,
                 pagamentos: this.pagamentos
             };

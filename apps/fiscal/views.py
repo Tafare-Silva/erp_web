@@ -108,13 +108,14 @@ def nfe_create(request):
 
     if request.method == 'POST':
         mov_id = request.POST.get('movimentacao_id')
+        modelo = request.POST.get('modelo', '55')
         if mov_id:
             try:
-                nfe = NFeService.criar_nfe_da_venda(int(mov_id), usuario=request.user)
-                messages.success(request, f'NF-e #{nfe.numero} criada com sucesso!')
+                nfe = NFeService.criar_nfe_da_venda(int(mov_id), usuario=request.user, modelo=modelo)
+                messages.success(request, f'{nfe.get_modelo_display()} #{nfe.numero} criada com sucesso!')
                 return redirect('fiscal:nfe_detail', pk=nfe.pk)
             except Exception as e:
-                messages.error(request, f'Erro ao criar NF-e: {str(e)}')
+                messages.error(request, f'Erro ao criar nota fiscal: {str(e)}')
 
     return render(request, 'fiscal/nfe_create.html', {
         'vendas': vendas,
@@ -363,19 +364,15 @@ def nfe_cce(request, pk):
         if len(correcao) < 15:
             messages.error(request, 'Correção deve ter no mínimo 15 caracteres.')
         else:
-            with transaction.atomic():
-                NFeEvento.objects.create(
-                    nfe=nfe,
-                    tipo='CCE',
-                    justificativa=correcao,
-                    sequencia=nfe.eventos.filter(tipo='CCE').count() + 1,
-                    correcao_cce=correcao,
+            try:
+                evento = NFeService.enviar_cce(pk, correcao)
+                messages.success(
+                    request,
+                    f'Carta de Correção #{evento.sequencia} registrada na SEFAZ! Protocolo: {evento.protocolo}',
                 )
-                if nfe.status == 'AUTORIZADO':
-                    nfe.status = 'CCE'
-                    nfe.save(update_fields=['status'])
-            messages.success(request, 'Carta de Correção registrada!')
-            return redirect('fiscal:nfe_detail', pk=pk)
+                return redirect('fiscal:nfe_detail', pk=pk)
+            except Exception as e:
+                messages.error(request, f'Erro ao transmitir Carta de Correção: {str(e)}')
 
     return render(request, 'fiscal/nfe_cce.html', {'nota': nfe})
 
@@ -383,9 +380,10 @@ def nfe_cce(request, pk):
 @login_required
 def nfe_download_xml(request, pk):
     nfe = get_object_or_404(NFe, pk=pk)
-    xml_content = nfe.xml_enviado or nfe.xml_retorno or ''
+    xml_content = nfe.xml_oficial
+    sufixo = 'procNFe' if nfe.xml_autorizado else 'nfe'
     response = HttpResponse(xml_content, content_type='application/xml')
-    response['Content-Disposition'] = f'attachment; filename="{nfe.chave_acesso}-nfe.xml"'
+    response['Content-Disposition'] = f'attachment; filename="{nfe.chave_acesso}-{sufixo}.xml"'
     return response
 
 
@@ -451,17 +449,22 @@ def nfe_danfe(request, pk):
         pk=pk
     )
     from django.conf import settings
-    if nfe.status == 'AUTORIZADO':
+    if nfe.status in ('AUTORIZADO', 'CONTINGENCIA'):
         pass
     elif nfe.status == 'VALIDADO' and settings.DEBUG:
         pass
     else:
-        messages.error(request, 'NF-e precisa estar autorizada para gerar DANFE.')
+        messages.error(request, 'NF-e precisa estar autorizada (ou em contingência NFC-e) para gerar DANFE.')
         return redirect('fiscal:nfe_detail', pk=pk)
 
-    from .danfe import gerar_danfe
-    pdf_bytes = gerar_danfe(nfe)
-    filename = f'DANFE-{nfe.numero}-{nfe.chave_acesso}.pdf'
+    if nfe.is_nfce:
+        from .impressao.danfe_nfce import gerar_danfe_nfce_pdf
+        pdf_bytes = gerar_danfe_nfce_pdf(nfe)
+        filename = f'DANFE-NFCE-{nfe.numero}-{nfe.chave_acesso}.pdf'
+    else:
+        from .danfe import gerar_danfe
+        pdf_bytes = gerar_danfe(nfe)
+        filename = f'DANFE-{nfe.numero}-{nfe.chave_acesso}.pdf'
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = f'inline; filename="{filename}"'
     return response
@@ -681,10 +684,11 @@ def api_emitir_nfe(request):
     try:
         dados = json.loads(request.body)
         mov_id = dados.get('movimentacao_id')
+        modelo = str(dados.get('modelo', '55'))
         if not mov_id:
             return JsonResponse({'erro': 'ID da movimentação é obrigatório'}, status=400)
 
-        nfe = NFeService.criar_nfe_da_venda(int(mov_id), usuario=request.user)
+        nfe = NFeService.criar_nfe_da_venda(int(mov_id), usuario=request.user, modelo=modelo)
 
         autorizar = dados.get('autorizar', True)
         if autorizar and nfe.status == 'VALIDADO':
@@ -699,3 +703,81 @@ def api_emitir_nfe(request):
         })
     except Exception as e:
         return JsonResponse({'erro': str(e)}, status=500)
+
+
+@login_required
+def nfe_inutilizar(request):
+    """Inutiliza uma faixa de numeração de NF-e ou NFC-e na SEFAZ."""
+    from datetime import date
+    from apps.cadastros.models import Empresa
+    from .models import NFeInutilizacao
+
+    empresa = Empresa.objects.first()
+    if request.method == 'POST':
+        if not empresa:
+            messages.error(request, 'Nenhuma empresa cadastrada.')
+            return redirect('fiscal:nfe_list')
+        try:
+            modelo = request.POST.get('modelo', '55')
+            serie = int(request.POST.get('serie', 1))
+            ano = int(request.POST.get('ano', date.today().year))
+            num_ini = int(request.POST.get('numero_inicial'))
+            num_fim = int(request.POST.get('numero_final'))
+            justificativa = request.POST.get('justificativa', '').strip()
+
+            inut = NFeService.inutilizar_numeracao(
+                empresa, modelo, serie, ano, num_ini, num_fim, justificativa
+            )
+            if inut.status == 'HOMOLOGADO':
+                messages.success(
+                    request,
+                    f'Numeração {num_ini}-{num_fim} inutilizada com sucesso! Protocolo: {inut.protocolo}',
+                )
+            else:
+                messages.error(request, f'Inutilização rejeitada ({inut.codigo_status}): {inut.mensagem_retorno}')
+        except Exception as e:
+            messages.error(request, f'Erro ao inutilizar numeração: {str(e)}')
+        return redirect('fiscal:nfe_inutilizar')
+
+    inutilizacoes = NFeInutilizacao.objects.select_related('empresa').all()[:50]
+    return render(request, 'fiscal/nfe_inutilizar.html', {
+        'inutilizacoes': inutilizacoes,
+        'empresa': empresa,
+        'ano_atual': date.today().year,
+    })
+
+
+@login_required
+def nfce_contingencia(request, pk):
+    """Coloca uma NFC-e em Contingência Off-line (tpEmis=9)."""
+    if request.method != 'POST':
+        return JsonResponse({'erro': 'Método inválido'}, status=400)
+    justificativa = request.POST.get(
+        'justificativa',
+        'Indisponibilidade temporaria de comunicacao com a SEFAZ',
+    )
+    try:
+        nfe = NFeService.emitir_nfce_contingencia(pk, justificativa)
+        return JsonResponse({
+            'sucesso': True,
+            'status': nfe.status,
+            'chave_acesso': nfe.chave_acesso,
+            'mensagem': nfe.mensagem_retorno,
+        })
+    except Exception as e:
+        return JsonResponse({'sucesso': False, 'erro': str(e)}, status=400)
+
+
+@login_required
+def nfce_retransmitir_contingencias(request):
+    """Retransmite todas as NFC-e pendentes emitidas em contingência off-line."""
+    if request.method != 'POST':
+        return JsonResponse({'erro': 'Método inválido'}, status=400)
+    resultados = NFeService.retransmitir_contingencias()
+    autorizadas = sum(1 for r in resultados if r['status'] == 'AUTORIZADO')
+    return JsonResponse({
+        'sucesso': True,
+        'total': len(resultados),
+        'autorizadas': autorizadas,
+        'resultados': resultados,
+    })

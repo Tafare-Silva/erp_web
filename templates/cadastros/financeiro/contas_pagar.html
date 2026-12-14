@@ -167,6 +167,17 @@
                 {% endfor %}
               </select>
             </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-bold text-gray-600 mb-1">
+                <i class="fas fa-university text-blue-600 mr-1"></i>Conta Bancária (Banco)
+              </label>
+              <select x-model="baixa.conta_bancaria_id" class="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-400 outline-none">
+                <option value="">Sem vínculo bancário (somente caixa/manual)</option>
+                {% for cb in contas_bancarias %}
+                <option value="{{ cb.id }}">{{ cb }} — Saldo: R$ {{ cb.saldo_atual|floatformat:2 }}</option>
+                {% endfor %}
+              </select>
+            </div>
             <div class="col-span-2 flex items-center gap-2">
               <input type="checkbox" id="lancarCaixa" x-model="baixa.lancar_caixa" class="rounded text-blue-600">
               <label for="lancarCaixa" class="text-sm text-gray-700">Lançar no Caixa {% if not caixa_aberto %}<span class="text-orange-500">(caixa fechado)</span>{% endif %}</label>
@@ -208,6 +219,7 @@ function financeiroPagar() {
       valor_desconto: 0,
       valor_juros: 0,
       tipo_pagamento_id: '',
+      conta_bancaria_id: '',
       lancar_caixa: {% if caixa_aberto %}true{% else %}false{% endif %}
     },
     toast: { show: false, msg: '', tipo: 'sucesso' },

@@ -13,6 +13,20 @@ from apps.cadastros.models.produto import LocalEstoque, SaldoEstoque
 from apps.cadastros.models.reservados import DivisaoImpostosSaida, CST, CFOP
 from apps.cadastros.forms import ProdutoForm, ConversaoUnidadeFormSet, ProdutoVariacaoFormSet, ProdutoCanalFormSet
 
+def _params_operacional_empresa():
+    empresa = Empresa.objects.first()
+    if empresa:
+        return empresa.obter_parametros_custo_operacional()
+    return {
+        'total_despesas_fixas': Decimal('0.00'),
+        'faturamento_base': Decimal('0.00'),
+        'percentual_despesa_operacional': Decimal('0.00'),
+        'percentual_imposto_venda': Decimal('0.00'),
+        'percentual_taxa_cartao': Decimal('0.00'),
+        'origem_despesa_operacional': 'MANUAL_PADRAO',
+    }
+
+
 class ProdutoListView(ListView):
     model = Produto
     template_name = 'cadastros/produtos/list.html'
@@ -67,6 +81,7 @@ class ProdutoCreateView(CreateView):
             context['formset_conversoes'] = ConversaoUnidadeFormSet(instance=self.object, prefix='conversoes')
             context['formset_variacoes'] = ProdutoVariacaoFormSet(instance=self.object, prefix='variacoes')
             context['formset_canais'] = ProdutoCanalFormSet(instance=self.object, prefix='canais')
+        context['params_operacional'] = _params_operacional_empresa()
         return context
 
     def form_valid(self, form):
@@ -210,6 +225,7 @@ class ProdutoUpdateView(UpdateView):
             context['formset_conversoes'] = ConversaoUnidadeFormSet(instance=self.object, prefix='conversoes')
             context['formset_variacoes'] = ProdutoVariacaoFormSet(instance=self.object, prefix='variacoes')
             context['formset_canais'] = ProdutoCanalFormSet(instance=self.object, prefix='canais')
+        context['params_operacional'] = _params_operacional_empresa()
         if self.object and hasattr(self.object, 'saldos_estoque'):
             saldo_total = self.object.saldos_estoque.aggregate(total=Sum('quantidade'))['total'] or 0
             context['saldos_estoque'] = self.object.saldos_estoque.select_related('local').all()

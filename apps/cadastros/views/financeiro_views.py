@@ -538,6 +538,23 @@ def baixar_titulo(request, pk):
 
         titulo.save()
 
+        # Integração automática com Conta Bancária (Livro Banco + atualização de saldo)
+        mov_banco_id = None
+        if titulo.conta_bancaria_id:
+            from apps.cadastros.models import MovimentacaoBancaria
+            mov_banco = MovimentacaoBancaria.objects.create(
+                conta_bancaria=titulo.conta_bancaria,
+                data_movimento=data_pagamento,
+                tipo='C' if titulo.tipo == 'R' else 'D',
+                valor=valor_pago_baixa,
+                descricao=f"Baixa título #{titulo.numero_documento} ({titulo.parcela}/{titulo.total_parcelas}) - {titulo.pessoa.nome}",
+                documento=titulo.numero_documento or '',
+                titulo_financeiro=titulo,
+                usuario=request.user if request.user.is_authenticated else None,
+            )
+            mov_banco_id = mov_banco.pk_chave
+            titulo.conta_bancaria.recalcular_saldo()
+
         # Integração automática com o Caixa se solicitado e houver caixa aberto
         movimento_id = None
         if lancar_caixa:
@@ -565,7 +582,8 @@ def baixar_titulo(request, pk):
             'situacao_display': titulo.get_situacao_display(),
             'valor_pago': float(titulo.valor_pago),
             'valor_saldo': float(titulo.valor_saldo),
-            'caixa_movimento_id': movimento_id
+            'caixa_movimento_id': movimento_id,
+            'banco_movimento_id': mov_banco_id,
         })
 
     except Exception as e:
@@ -595,8 +613,15 @@ def estornar_titulo(request, pk):
         return JsonResponse({'sucesso': False, 'erro': 'Método inválido.'}, status=405)
     titulo = get_object_or_404(TituloFinanceiro, pk_chave=pk)
     
-    # Se houver movimentações de caixa vinculadas, remove-as ou avisa
+    # Remove movimentações de caixa e bancárias vinculadas e recalcula saldo bancário
+    from apps.cadastros.models import MovimentacaoBancaria
     MovimentacaoCaixa.objects.filter(titulo_financeiro=titulo).delete()
+    contas_afetadas = list(
+        ContaBancaria.objects.filter(movimentacoes_bancarias__titulo_financeiro=titulo).distinct()
+    )
+    MovimentacaoBancaria.objects.filter(titulo_financeiro=titulo).delete()
+    for cb in contas_afetadas:
+        cb.recalcular_saldo()
 
     titulo.valor_pago = Decimal('0.00')
     titulo.valor_desconto = Decimal('0.00')

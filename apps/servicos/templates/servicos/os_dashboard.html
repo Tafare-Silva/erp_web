@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% block title %}Ordens de Serviço{% endblock %}
+{% block page_title %}Dashboard de OS{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-6 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-800">Ordens de Serviço</h1>
+            <p class="text-sm text-slate-500">Acompanhe a oficina por etapa e priorize as entregas atrasadas.</p>
+        </div>
+        <div class="flex gap-2">
+            <a href="{% url 'servicos:os_list' %}" class="px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 hover:bg-white">
+                <i class="fas fa-list mr-1"></i>Listar
+            </a>
+            <a href="{% url 'servicos:os_create' %}" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-bold hover:bg-blue-700">
+                <i class="fas fa-plus mr-1"></i>Nova OS
+            </a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Em aberto</p>
+            <p class="text-2xl font-bold text-slate-800 mt-1">{{ total_abertas }}</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Atrasadas</p>
+            <p class="text-2xl font-bold text-red-600 mt-1">{{ total_atrasadas }}</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Aguardando aprovação</p>
+            <p class="text-2xl font-bold text-amber-600 mt-1">{{ por_situacao.AGUARDANDO_APROVACAO|default:0 }}</p>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Em reparo</p>
+            <p class="text-2xl font-bold text-blue-600 mt-1">{{ por_situacao.EM_REPARO|default:0 }}</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800">Próximas entregas</h2>
+                <a href="{% url 'servicos:os_list' %}" class="text-xs text-blue-600 hover:underline">ver todas</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for ordem in abertas %}
+                <a href="{% url 'servicos:os_detail' ordem.pk_chave %}" class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-800 truncate">{{ ordem.numero }} · {{ ordem.cliente_nome }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ ordem.equipamento_descricao }}</p>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <p class="text-xs font-semibold {% if ordem.data_previsao and ordem.data_previsao < today %}text-red-600{% else %}text-slate-600{% endif %}">
+                            {{ ordem.data_previsao|date:"d/m/Y"|default:"sem previsão" }}
+                        </p>
+                        <span class="text-[10px] uppercase font-bold text-slate-400">{{ ordem.get_situacao_display }}</span>
+                    </div>
+                </a>
+                {% empty %}
+                <p class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma OS em aberto.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800">Atrasadas</h2>
+                <span class="text-xs text-red-600 font-semibold">{{ total_atrasadas }}</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for ordem in atrasadas %}
+                <a href="{% url 'servicos:os_detail' ordem.pk_chave %}" class="flex items-center justify-between gap-3 px-5 py-3 hover:bg-red-50/50">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-800 truncate">{{ ordem.numero }} · {{ ordem.cliente_nome }}</p>
+                        <p class="text-xs text-slate-500 truncate">{{ ordem.equipamento_descricao }}</p>
+                    </div>
+                    <p class="text-xs font-bold text-red-600 flex-shrink-0">{{ ordem.data_previsao|date:"d/m/Y" }}</p>
+                </a>
+                {% empty %}
+                <p class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma OS atrasada.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+        <h2 class="text-sm font-bold text-slate-800 mb-3">Distribuição por situação</h2>
+        <div class="flex flex-wrap gap-2">
+            {% for item in distribuicao %}
+            <a href="{% url 'servicos:os_list' %}?situacao={{ item.situacao }}" class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-white">
+                {{ item.label }} <span class="text-slate-400">·</span> {{ item.total }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

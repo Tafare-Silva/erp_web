@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Pedido de Venda {{ pedido.numero_formatado }}</title>
+    <style>
+        @page { size: A4; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #111827; margin: 0; padding: 20px; background: #fff; }
+        h1, h2, h3, p { margin: 0; }
+        .no-print { margin-bottom: 16px; display: flex; gap: 8px; padding-bottom: 12px; border-bottom: 1px dashed #cbd5e1; }
+        .no-print button, .no-print a { padding: 8px 14px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; font-size: 12px; text-decoration: none; color: #1f2937; font-weight: 600; }
+        .no-print button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+        .header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f2937; padding-bottom: 10px; margin-bottom: 14px; }
+        .brand { display: flex; gap: 12px; align-items: center; }
+        .brand img { max-height: 56px; max-width: 130px; object-fit: contain; }
+        .brand-name { font-size: 16px; font-weight: bold; }
+        .muted { color: #6b7280; font-size: 11px; }
+        .doc-title { text-align: right; }
+        .doc-title h1 { font-size: 17px; }
+        .box { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+        .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+        .label { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin-bottom: 2px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; border: 1px solid #d1d5db; }
+        th, td { border-bottom: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
+        th { font-size: 10px; text-transform: uppercase; color: #4b5563; background: #f3f4f6; border-bottom: 1px solid #cbd5e1; }
+        .right { text-align: right; }
+        .center { text-align: center; }
+        .totals-wrap { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; }
+        .obs-box { flex: 1; border: 1px solid #d1d5db; border-radius: 6px; padding: 10px; min-height: 84px; }
+        .totals { width: 290px; border: 1px solid #1f2937; border-radius: 6px; padding: 10px 12px; background: #f9fafb; }
+        .totals .row { display: flex; justify-content: space-between; padding: 3px 0; }
+        .totals .row.desc { color: #b91c1c; }
+        .totals .row.total { border-top: 2px solid #1f2937; margin-top: 6px; padding-top: 8px; font-size: 15px; font-weight: bold; }
+        .signature { margin-top: 48px; display: flex; gap: 36px; }
+        .signature div { flex: 1; border-top: 1px solid #4b5563; padding-top: 5px; text-align: center; font-size: 10px; color: #374151; }
+        .footer { margin-top: 20px; border-top: 1px solid #e5e7eb; padding-top: 6px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }
+        @media print { body { padding: 0; } .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <button class="primary" onclick="window.print()">Imprimir / Salvar PDF (A4)</button>
+        <a href="{% url 'servicos:pedido_detail' pedido.pk_chave %}">Voltar ao Pedido</a>
+    </div>
+
+    <div class="header">
+        <div class="brand">
+            {% if empresa and empresa.logo_fundo %}<img src="{{ empresa.logo_fundo.url }}" alt="Logo">{% endif %}
+            <div>
+                <p class="brand-name">{% if empresa %}{{ empresa.nome_fantasia|default:empresa.pessoa.nome }}{% else %}Empresa{% endif %}</p>
+                {% if empresa %}
+                <p class="muted">CNPJ: {{ empresa.pessoa.cpf_cnpj|default:"—" }}</p>
+                <p class="muted">{{ empresa.endereco }}{% if empresa.cidade %} · {{ empresa.cidade }}{% endif %}</p>
+                <p class="muted">{{ empresa.telefone }}</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>PEDIDO DE VENDA</h1>
+            <p style="font-size:15px; margin-top:2px;"><strong>{{ pedido.numero_formatado }}</strong></p>
+            <p class="muted">Data: {{ pedido.data_criacao|date:"d/m/Y H:i" }}</p>
+            <p class="muted">Situação: <strong>{{ pedido.get_situacao_display }}</strong></p>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="grid-2">
+            <div>
+                <p class="label">Cliente</p>
+                <p><strong>{{ cliente.nome }}</strong></p>
+                <p class="muted">CPF/CNPJ: {{ cliente.cpf_cnpj|default:"—" }}{% if cliente.rg_ie %} · IE/RG: {{ cliente.rg_ie }}{% endif %}</p>
+                {% if ender_cliente %}
+                <p class="muted">{{ ender_cliente.logradouro }}, {{ ender_cliente.numero }} - {{ ender_cliente.bairro }} · {{ ender_cliente.cidade }} · CEP {{ ender_cliente.cep }}</p>
+                {% endif %}
+                <p class="muted">Telefone: {{ cliente.celular_principal|default:cliente.telefone_fixo|default:"—" }}{% if cliente.email %} · {{ cliente.email }}{% endif %}</p>
+            </div>
+            <div>
+                <p class="label">Dados Comerciais</p>
+                <p>Vendedor: <strong>{{ pedido.movimentacao.vendedor.nome|default:"—" }}</strong></p>
+                <p class="muted">Condição: {{ pedido.get_condicao_pagamento_display }}{% if pedido.forma_pagamento %} · {{ pedido.forma_pagamento.tipo_pagamento }}{% endif %}</p>
+                <p class="muted">Parcelas: {{ pedido.parcelas }}x{% if pedido.primeiro_vencimento %} · 1º Venc.: {{ pedido.primeiro_vencimento|date:"d/m/Y" }}{% endif %}</p>
+                {% if pedido.data_entrega_prevista %}<p class="muted">Previsão Entrega: <strong>{{ pedido.data_entrega_prevista|date:"d/m/Y" }}</strong></p>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="grid-3">
+            <div>
+                <p class="label">Modalidade de Frete</p>
+                <p>{{ pedido.get_modalidade_frete_display }}</p>
+            </div>
+            <div>
+                <p class="label">Transportadora</p>
+                <p>{{ pedido.transportadora.nome|default:"—" }}</p>
+            </div>
+            <div>
+                <p class="label">Origem</p>
+                <p>{{ pedido.get_origem_display }}{% if pedido.orcamento %} ({{ pedido.orcamento.numero }}){% endif %}</p>
+            </div>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th class="center" style="width:7%;">Item</th>
+                <th style="width:10%;">Cód.</th>
+                <th style="width:39%;">Produto / Descrição</th>
+                <th class="center" style="width:7%;">Un.</th>
+                <th class="center" style="width:9%;">Qtd.</th>
+                <th class="right" style="width:10%;">Unit.</th>
+                <th class="right" style="width:8%;">Desc.</th>
+                <th class="right" style="width:10%;">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in itens %}
+            <tr>
+                <td class="center">{{ forloop.counter }}</td>
+                <td>{{ item.produto.pk_chave }}</td>
+                <td>{{ item.produto.nome }}</td>
+                <td class="center">{{ item.produto.unidade_venda.simbolo|default:"UN" }}</td>
+                <td class="center">{{ item.quantidade|floatformat:2|cut:"-" }}</td>
+                <td class="right">R$ {{ item.vr_unitario_bruto|floatformat:2|cut:"-" }}</td>
+                <td class="right">{% if item.vr_desconto_total > 0 %}R$ {{ item.vr_desconto_total|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td class="right"><strong>R$ {{ item.vr_total_liquido|floatformat:2|cut:"-" }}</strong></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="totals-wrap">
+        <div class="obs-box">
+            <p class="label">Observações</p>
+            <p style="margin-top:4px; white-space:pre-line;">{{ pedido.observacoes|default:"—" }}</p>
+        </div>
+        <div class="totals">
+            <div class="row">
+                <span>Subtotal Produtos:</span>
+                <strong>R$ {{ pedido.subtotal_itens|floatformat:2 }}</strong>
+            </div>
+            {% if pedido.frete > 0 %}
+            <div class="row">
+                <span>Frete:</span>
+                <strong>R$ {{ pedido.frete|floatformat:2 }}</strong>
+            </div>
+            {% endif %}
+            {% if pedido.movimentacao.vr_desconto > 0 %}
+            <div class="row desc">
+                <span>Desconto Geral:</span>
+                <strong>- R$ {{ pedido.movimentacao.vr_desconto|floatformat:2 }}</strong>
+            </div>
+            {% endif %}
+            <div class="row total">
+                <span>TOTAL DO PEDIDO:</span>
+                <span>R$ {{ pedido.total|floatformat:2 }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="signature">
+        <div>{% if empresa %}{{ empresa.nome_fantasia|default:empresa.pessoa.nome }}{% else %}Vendedor / Empresa{% endif %}</div>
+        <div>{{ cliente.nome }} (Assinatura do Cliente)</div>
+    </div>
+
+    <div class="footer">
+        <span>Pedido de Venda {{ pedido.numero_formatado }} · Documento sem valor fiscal</span>
+        <span>Impresso em {% now "d/m/Y H:i" %}</span>
+    </div>
+</body>
+</html>

@@ -8,7 +8,7 @@ from .views import (
     agencia_views, conta_views, pessoa_views, debug_views, 
     centro_custo_views, plano_contas_views, tipo_pagamento_views, 
     ncm_views, cfop_views, divisao_impostos_views, codigo_barras_views, imagem_produto_views, pdv_views, venda_views,
-    condicional_views, financeiro_views
+    condicional_views, financeiro_views, despesa_fixa_views, bancario_views
 )
 from .views.pessoa_views import api_cidade_por_ibge, api_buscar_cidades, api_consultar_cnpj
 from .views.empresa_views import empresa_config
@@ -186,6 +186,28 @@ urlpatterns = [
 
     # ========== FINANCEIRO E CAIXA ==========
     path('financeiro/contas-pagar/', financeiro_views.listar_titulos, {'tipo': 'P'}, name='contas_pagar'),
+    path('financeiro/despesas-fixas/', despesa_fixa_views.despesas_fixas_list, name='despesas_fixas'),
+    path('financeiro/despesas-fixas/salvar/', despesa_fixa_views.despesa_fixa_salvar, name='despesa_fixa_salvar'),
+    path('financeiro/despesas-fixas/<int:pk>/toggle/', despesa_fixa_views.despesa_fixa_toggle, name='despesa_fixa_toggle'),
+    path('financeiro/despesas-fixas/<int:pk>/excluir/', despesa_fixa_views.despesa_fixa_excluir, name='despesa_fixa_excluir'),
+    path('financeiro/despesas-fixas/lancar-mes/', despesa_fixa_views.despesas_fixas_lancar_mes, name='despesas_fixas_lancar_mes'),
+    path('financeiro/despesas-fixas/parametros/', despesa_fixa_views.despesas_fixas_salvar_parametros, name='despesas_fixas_parametros'),
+    path('financeiro/despesas-fixas/api-parametros/', despesa_fixa_views.api_salvar_parametros_globais_precificacao, name='api_despesas_fixas_parametros'),
+    # Dados Bancários, Conciliação Bancária e Boletos API
+    path('financeiro/bancos/', bancario_views.contas_bancarias_hub, name='contas_bancarias_hub'),
+    path('financeiro/bancos/salvar/', bancario_views.conta_bancaria_salvar, name='conta_bancaria_salvar'),
+    path('financeiro/bancos/lancamento/', bancario_views.conta_bancaria_lancamento, name='conta_bancaria_lancamento'),
+    path('financeiro/conciliacao/', bancario_views.conciliacao_bancaria, name='conciliacao_bancaria'),
+    path('financeiro/conciliacao/importar/', bancario_views.conciliacao_importar_extrato, name='conciliacao_importar_extrato'),
+    path('financeiro/conciliacao/auto/', bancario_views.conciliacao_executar_auto, name='conciliacao_executar_auto'),
+    path('financeiro/conciliacao/item/<int:pk>/acao/', bancario_views.conciliacao_item_acao, name='conciliacao_item_acao'),
+    path('financeiro/conciliacao/mov/<int:pk>/toggle/', bancario_views.conciliacao_mov_toggle, name='conciliacao_mov_toggle'),
+    path('financeiro/boletos/', bancario_views.boletos_list, name='boletos_list'),
+    path('financeiro/boletos/emitir/', bancario_views.boleto_emitir, name='boleto_emitir'),
+    path('financeiro/boletos/<int:pk>/pdf/', bancario_views.boleto_pdf, name='boleto_pdf'),
+    path('financeiro/boletos/<int:pk>/consultar/', bancario_views.boleto_consultar, name='boleto_consultar'),
+    path('financeiro/boletos/<int:pk>/liquidar/', bancario_views.boleto_liquidar, name='boleto_liquidar'),
+    path('financeiro/boletos/<int:pk>/cancelar/', bancario_views.boleto_cancelar, name='boleto_cancelar'),
     path('financeiro/contas-pagar/novo/', financeiro_views.titulo_novo_view, {'tipo': 'P'}, name='contas_pagar_novo'),
     path('financeiro/contas-receber/', financeiro_views.listar_titulos, {'tipo': 'R'}, name='contas_receber'),
     path('financeiro/contas-receber/novo/', financeiro_views.titulo_novo_view, {'tipo': 'R'}, name='contas_receber_novo'),

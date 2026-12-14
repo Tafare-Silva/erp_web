@@ -366,7 +366,16 @@ def pdv_finalizar(request):
         
         # Recalcular totais da movimentação
         mov.recalcular_totais()
-        
+
+        # Baixar estoque de venda (mesma regra dos pedidos de orçamento/OS)
+        if tipo_movimento == 'VE':
+            from apps.servicos.services.estoque import baixar_estoque_movimentacao
+            try:
+                baixar_estoque_movimentacao(mov, usuario=request.user)
+            except ValueError as exc:
+                transaction.set_rollback(True)
+                return JsonResponse({'erro': str(exc)}, status=400)
+
         # Se for condicional, criar PreVenda + ItemPreVenda
         if tipo_movimento == 'PV':
             from apps.cadastros.models import PreVenda, Empresa
@@ -413,20 +422,8 @@ def pdv_finalizar(request):
                     especie=dados.get('especie', '')[:60],
                     peso_bruto=float(dados.get('peso_bruto', 0) or 0),
                     peso_liquido=float(dados.get('peso_liquido', 0) or 0),
+                    pagamentos_pdv=pags,
                 )
-                from apps.fiscal.models import NFePagamento
-                for p in pags:
-                    tp = p['tipo']
-                    cod_nfe = tp.forma_pagamento_nfe if tp.forma_pagamento_nfe else 99
-                    NFePagamento.objects.create(
-                        nfe=nfe, tipo_pagamento=tp, forma_pagamento=cod_nfe,
-                        valor=float(p['liquido']),
-                        integracao_pagamento='O',
-                    )
-                mov.emitir_nfe = True
-                mov.tipo_documento_fiscal = tipo_doc
-                mov.chave_nfe = nfe.chave_acesso
-                mov.save(update_fields=['emitir_nfe', 'tipo_documento_fiscal', 'chave_nfe'])
                 nfe_result = {'id': nfe.pk, 'numero': nfe.numero, 'chave': nfe.chave_acesso, 'status': nfe.status}
             except Exception as e:
                 import traceback

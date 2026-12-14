@@ -7,7 +7,10 @@ from .financeiro import AgenciaBancaria, ContaBancaria, CentroCusto, PlanoContas
 from .tipo_pagamento import TipoPagamento
 from .venda import TipoMovimentacao, MovimentacaoEstoque, ItemMovimentacaoEstoque, PreVenda, ItemPreVenda
 from .empresa import Empresa
-from .financeiro_novo import TituloFinanceiro, Caixa, MovimentacaoCaixa
+from .financeiro_novo import (
+    TituloFinanceiro, Caixa, MovimentacaoCaixa, DespesaFixa,
+    MovimentacaoBancaria, ExtratoBancarioItem, BoletoBancario,
+)
 
 __all__ = [
          'Marca', 'Divisao', 'Unidade', 'Banco',
@@ -19,5 +22,6 @@ __all__ = [
          'TipoPagamento',
          'TipoMovimentacao', 'MovimentacaoEstoque', 'ItemMovimentacaoEstoque', 'PreVenda', 'ItemPreVenda',
          'Empresa',
-         'TituloFinanceiro', 'Caixa', 'MovimentacaoCaixa',
+         'TituloFinanceiro', 'Caixa', 'MovimentacaoCaixa', 'DespesaFixa',
+         'MovimentacaoBancaria', 'ExtratoBancarioItem', 'BoletoBancario',
      ]

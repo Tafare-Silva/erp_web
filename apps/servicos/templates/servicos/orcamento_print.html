@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Orçamento {{ orcamento.numero }}</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 12px;
+            color: #111827;
+            margin: 0;
+            padding: 24px;
+            {% if modelo == 'cupom' %}width: 80mm; padding: 6mm;{% endif %}
+        }
+        h1, h2, h3, p { margin: 0; }
+        .no-print { margin-bottom: 16px; }
+        .no-print button, .no-print a {
+            display: inline-block; padding: 8px 14px; border: 1px solid #cbd5e1;
+            background: #fff; border-radius: 6px; cursor: pointer; font-size: 12px;
+            text-decoration: none; color: #1f2937; margin-right: 6px;
+        }
+        .header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f2937; padding-bottom: 10px; margin-bottom: 14px; }
+        .brand { display: flex; gap: 12px; align-items: center; }
+        .brand img { max-height: 56px; max-width: 120px; object-fit: contain; }
+        .brand-name { font-size: 16px; font-weight: bold; }
+        .muted { color: #6b7280; }
+        .doc-title { text-align: right; }
+        .doc-title h1 { font-size: 18px; }
+        .box { border: 1px solid #d1d5db; border-radius: 4px; padding: 8px; margin-bottom: 12px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .label { font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin-bottom: 2px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        th, td { border-bottom: 1px solid #e5e7eb; padding: 6px 4px; text-align: left; vertical-align: top; }
+        th { font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; border-bottom: 1px solid #9ca3af; }
+        .right { text-align: right; }
+        .totals { margin-left: auto; width: 260px; }
+        .totals .row { display: flex; justify-content: space-between; padding: 3px 0; }
+        .totals .total { border-top: 1px solid #1f2937; margin-top: 4px; padding-top: 6px; font-size: 14px; font-weight: bold; }
+        .footer { margin-top: 24px; border-top: 1px solid #d1d5db; padding-top: 8px; font-size: 10px; color: #6b7280; }
+        .signature { margin-top: 42px; display: flex; gap: 30px; }
+        .signature div { flex: 1; border-top: 1px solid #6b7280; padding-top: 4px; text-align: center; font-size: 10px; }
+        .terms { font-size: 9px; color: #6b7280; margin-top: 16px; line-height: 1.5; }
+        @media print {
+            body { padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <button onclick="window.print()">Imprimir</button>
+        <a href="{% url 'servicos:orcamento_detail' orcamento.pk_chave %}">Voltar ao orçamento</a>
+    </div>
+
+    <div class="header">
+        <div class="brand">
+            {% if empresa.logo_fundo %}<img src="{{ empresa.logo_fundo.url }}" alt="Logo">{% endif %}
+            <div>
+                <p class="brand-name">{{ empresa.nome_fantasia|default:empresa.pessoa.nome|default:"Empresa" }}</p>
+                <p class="muted">{% if empresa %}CNPJ: {{ empresa.pessoa.cpf_cnpj|default:"—" }}{% endif %}</p>
+                <p class="muted">{% if empresa %}{{ empresa.endereco }}{% if empresa.cidade %} · {{ empresa.cidade }}{% endif %}{% endif %}</p>
+                <p class="muted">{% if empresa %}{{ empresa.telefone }}{% endif %}</p>
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>ORÇAMENTO</h1>
+            <p><strong>{{ orcamento.numero }}</strong></p>
+            <p class="muted">Emissão: {{ orcamento.data_emissao|date:"d/m/Y" }}</p>
+            <p class="muted">Validade: {{ orcamento.data_validade|date:"d/m/Y"|default:"—" }}</p>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="grid">
+            <div>
+                <p class="label">Cliente</p>
+                <p><strong>{{ orcamento.cliente_nome }}</strong></p>
+                <p class="muted">{{ orcamento.cliente_documento|default:"" }}</p>
+                {% if orcamento.pessoa %}
+                <p class="muted">{{ orcamento.pessoa.celular_principal|default:"" }} {{ orcamento.pessoa.telefone_fixo|default:"" }}</p>
+                {% endif %}
+            </div>
+            <div>
+                <p class="label">Vendedor</p>
+                <p>{{ orcamento.vendedor.nome|default:"—" }}</p>
+                <p class="label" style="margin-top:6px">Condição de pagamento</p>
+                <p>{{ orcamento.get_condicao_pagamento_display }}{% if orcamento.forma_pagamento %} · {{ orcamento.forma_pagamento }}{% endif %}{% if orcamento.condicao_pagamento == 'AP' %} · {{ orcamento.parcelas }}x{% endif %}</p>
+            </div>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Descrição</th>
+                <th class="right">Qtd.</th>
+                {% if modelo != 'sem-valores' and modelo != 'resumo' %}
+                <th class="right">Unitário</th>
+                <th class="right">Desconto</th>
+                <th class="right">Total</th>
+                {% endif %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in itens %}
+            <tr>
+                <td>{{ item.descricao }}{% if item.variacao %} ({{ item.variacao.descricao }}){% endif %}</td>
+                <td class="right">{{ item.quantidade|floatformat:2 }} {{ item.unidade|default:"" }}</td>
+                {% if modelo != 'sem-valores' and modelo != 'resumo' %}
+                <td class="right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                <td class="right">R$ {{ item.vr_desconto|floatformat:2 }}</td>
+                <td class="right">R$ {{ item.vr_total|floatformat:2 }}</td>
+                {% endif %}
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="muted">Nenhum item informado.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if modelo != 'sem-valores' %}
+    <div class="totals">
+        <div class="row"><span class="muted">Subtotal</span><span>R$ {{ orcamento.subtotal|floatformat:2 }}</span></div>
+        <div class="row"><span class="muted">Desconto</span><span>- R$ {{ orcamento.desconto_calculado|floatformat:2 }}</span></div>
+        <div class="row"><span class="muted">Acréscimo</span><span>R$ {{ orcamento.acrescimo_total|floatformat:2 }}</span></div>
+        <div class="row"><span class="muted">Frete</span><span>R$ {{ orcamento.frete|floatformat:2 }}</span></div>
+        <div class="row total"><span>Total</span><span>R$ {{ orcamento.total|floatformat:2 }}</span></div>
+    </div>
+    {% endif %}
+
+    {% if orcamento.observacoes %}
+    <div class="box" style="margin-top:12px">
+        <p class="label">Observações</p>
+        <p style="white-space: pre-line">{{ orcamento.observacoes }}</p>
+    </div>
+    {% endif %}
+
+    {% if modelo == 'completa' %}
+    <div class="terms">
+        <p>Este orçamento é válido até {{ orcamento.data_validade|date:"d/m/Y"|default:"a data informada" }}. Os preços e condições estão sujeitos a alteração após esse prazo.</p>
+        <p>Frete: {{ orcamento.get_modalidade_frete_display }}.{% if orcamento.transportadora %} Transportadora: {{ orcamento.transportadora.nome }}.{% endif %}</p>
+    </div>
+    <div class="signature">
+        <div>{{ empresa.nome_fantasia|default:"Empresa" }}</div>
+        <div>{{ orcamento.cliente_nome }}</div>
+    </div>
+    {% endif %}
+
+    <div class="footer">
+        Documento gerado em {% now "d/m/Y H:i" %} · {{ orcamento.numero }}
+    </div>
+</body>
+</html>

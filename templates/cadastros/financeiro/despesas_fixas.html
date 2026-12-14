@@ -1,0 +1,323 @@
+{% extends 'base.html' %}
+{% block title %}Despesas Fixas e Custo Operacional{% endblock %}
+{% block page_title %}Financeiro — Despesas Fixas / Operacionais{% endblock %}
+
+{% block content %}
+<div x-data="despesasFixasApp()" class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho e Ação de Lançamento Mensal -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Despesas Fixas &amp; Custo Operacional</h1>
+            <p class="text-sm text-slate-500">
+                Cadastre os custos fixos mensais (aluguel, energia, folha, contador). Eles alimentam o <strong>Contas a Pagar</strong> e o <strong>% de Despesa Operacional</strong> dos produtos.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <form method="post" action="{% url 'cadastros:despesas_fixas_lancar_mes' %}" class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-xs">
+                {% csrf_token %}
+                <label class="text-xs font-semibold text-slate-600">Competência:</label>
+                <input type="month" name="competencia" value="{{ mes_atual }}" class="text-xs border border-slate-200 rounded-lg px-2 py-1 font-semibold text-slate-800">
+                <button type="submit"
+                        onclick="return confirm('Lançar todas as despesas fixas ativas no Contas a Pagar desta competência?')"
+                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-smooth">
+                    <i class="fas fa-paper-plane mr-1"></i>Lançar no Contas a Pagar
+                </button>
+            </form>
+            <button type="button" @click="abrirModalNova()"
+                    class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white text-xs font-bold rounded-xl shadow-sm transition-smooth">
+                <i class="fas fa-plus mr-1.5"></i>Nova Despesa Fixa
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs de Despesa Operacional -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Total Despesas Fixas / Mês</div>
+            <div class="text-2xl font-black text-red-600 mt-1">R$ {{ parametros.total_despesas_fixas|floatformat:2 }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">Soma das despesas fixas ativas</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Faturamento Base Mensal</div>
+            <div class="text-2xl font-black text-slate-800 mt-1">R$ {{ parametros.faturamento_base|floatformat:2 }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">
+                Vendas últimos 30 dias: R$ {{ parametros.faturamento_ultimos_30d|floatformat:2 }}
+            </div>
+        </div>
+        <div class="bg-indigo-50 rounded-2xl border border-indigo-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-indigo-700 uppercase">% Despesa Operacional</div>
+            <div class="text-2xl font-black text-indigo-900 mt-1">{{ parametros.percentual_despesa_operacional|floatformat:2 }}%</div>
+            <div class="text-[11px] text-indigo-600 mt-1">
+                {% if parametros.origem_despesa_operacional == 'CALCULADO_DESPESAS_FIXAS' %}
+                    Calculado automaticamente (Fixas ÷ Faturamento)
+                {% else %}
+                    Percentual manual padrão da empresa
+                {% endif %}
+            </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Imposto Venda + Taxas</div>
+            <div class="text-2xl font-black text-amber-600 mt-1">
+                {{ parametros.percentual_imposto_venda|floatformat:2 }}% + {{ parametros.percentual_taxa_cartao|floatformat:2 }}%
+            </div>
+            <div class="text-[11px] text-slate-400 mt-1">Herdado na precificação dos produtos</div>
+        </div>
+    </div>
+
+    <!-- Parâmetros de Rateio Operacional na Precificação -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <h2 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+            <i class="fas fa-sliders text-indigo-600"></i>
+            Parâmetros de Rateio Operacional e Encargos Padrão (Precificação de Produtos)
+        </h2>
+        <form method="post" action="{% url 'cadastros:despesas_fixas_parametros' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+            {% csrf_token %}
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Faturamento Médio Mensal (R$)</label>
+                <input type="number" step="0.01" min="0" name="faturamento_medio_mensal"
+                       value="{{ empresa.faturamento_medio_mensal|default:0|stringformat:'0.2f' }}"
+                       class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Desp. Operacional Manual (%)</label>
+                <input type="number" step="0.01" min="0" max="90" name="percentual_despesa_operacional_padrao"
+                       value="{{ empresa.percentual_despesa_operacional_padrao|default:0|stringformat:'0.2f' }}"
+                       class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Imposto Médio na Venda (%)</label>
+                <input type="number" step="0.01" min="0" max="50" name="percentual_imposto_venda_padrao"
+                       value="{{ empresa.percentual_imposto_venda_padrao|default:0|stringformat:'0.2f' }}"
+                       class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+                       placeholder="Ex.: 6.00 (Simples)">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Taxa Cartão / Comissão (%)</label>
+                <input type="number" step="0.01" min="0" max="50" name="percentual_taxa_cartao_padrao"
+                       value="{{ empresa.percentual_taxa_cartao_padrao|default:0|stringformat:'0.2f' }}"
+                       class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+                       placeholder="Ex.: 2.50">
+            </div>
+            <div>
+                <button type="submit" class="w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-smooth">
+                    <i class="fas fa-save mr-1"></i>Salvar Parâmetros
+                </button>
+            </div>
+        </form>
+        <p class="text-[11px] text-slate-400 mt-2">
+            Dica: Se você preencher o <strong>Faturamento Médio Mensal</strong> (ou tiver vendas nos últimos 30 dias), o sistema calcula o % de Despesa Operacional dividindo o total das Despesas Fixas pelo Faturamento. Caso contrário, usa o percentual manual.
+        </p>
+    </div>
+
+    <!-- Tabela de Despesas Fixas -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-800">Elementos da Despesa Fixa / Operacional</h2>
+            <a href="{% url 'cadastros:contas_pagar' %}" class="text-xs font-semibold text-indigo-600 hover:underline">
+                <i class="fas fa-arrow-up-right-from-square mr-1"></i>Ver Contas a Pagar
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px]">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Descrição</th>
+                        <th class="px-4 py-3 text-left">Categoria</th>
+                        <th class="px-4 py-3 text-left">Fornecedor</th>
+                        <th class="px-4 py-3 text-center">Dia Venc.</th>
+                        <th class="px-4 py-3 text-right">Valor Mensal</th>
+                        <th class="px-4 py-3 text-center">Último Mês Lançado</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for d in despesas %}
+                    <tr class="hover:bg-slate-50/70 {% if not d.ativo %}opacity-55{% endif %}">
+                        <td class="px-4 py-3 font-semibold text-slate-800">{{ d.descricao }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ d.get_categoria_display }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ d.fornecedor.nome|default:"—" }}</td>
+                        <td class="px-4 py-3 text-center font-mono font-bold">Dia {{ d.dia_vencimento }}</td>
+                        <td class="px-4 py-3 text-right font-bold text-slate-900">R$ {{ d.valor_mensal|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-center">
+                            {% if d.ultimo_mes_lancado %}
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono text-[11px] font-semibold">{{ d.ultimo_mes_lancado }}</span>
+                            {% else %}
+                                <span class="text-slate-400">Nunca</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <form method="post" action="{% url 'cadastros:despesa_fixa_toggle' d.pk_chave %}" class="inline">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if d.ativo %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-600{% endif %}">
+                                    {% if d.ativo %}Ativa{% else %}Inativa{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                        <td class="px-4 py-3 text-right space-x-1">
+                            <button type="button"
+                                    @click='abrirModalEditar({
+                                        pk: {{ d.pk_chave }},
+                                        descricao: "{{ d.descricao|escapejs }}",
+                                        categoria: "{{ d.categoria }}",
+                                        valor_mensal: "{{ d.valor_mensal|stringformat:"0.2f" }}",
+                                        dia_vencimento: {{ d.dia_vencimento }},
+                                        fornecedor: "{{ d.fornecedor_id|default:"" }}",
+                                        tipo_pagamento: "{{ d.tipo_pagamento_id|default:"" }}",
+                                        plano_contas: "{{ d.plano_contas_id|default:"" }}",
+                                        centro_custo: "{{ d.centro_custo_id|default:"" }}",
+                                        observacoes: "{{ d.observacoes|escapejs }}",
+                                        ativo: {{ d.ativo|yesno:"true,false" }}
+                                    })'
+                                    class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">
+                                <i class="fas fa-pen"></i>
+                            </button>
+                            <form method="post" action="{% url 'cadastros:despesa_fixa_excluir' d.pk_chave %}" class="inline"
+                                  onsubmit="return confirm('Excluir a despesa {{ d.descricao|escapejs }}?')">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="px-6 py-10 text-center text-slate-400">
+                            Nenhuma despesa fixa cadastrada ainda. Clique em <strong>Nova Despesa Fixa</strong> para começar (ex.: Aluguel, Energia, Internet, Folha, Contador).
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal Criar / Editar Despesa Fixa -->
+    <div x-show="modalAberto" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div @click.away="modalAberto = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900" x-text="form.pk ? 'Editar Despesa Fixa' : 'Nova Despesa Fixa'"></h3>
+                <button type="button" @click="modalAberto = false" class="text-slate-400 hover:text-slate-700">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <form method="post" action="{% url 'cadastros:despesa_fixa_salvar' %}" class="p-6 space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="pk" :value="form.pk">
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-8">
+                        <label class="block font-semibold text-slate-700 mb-1">Descrição *</label>
+                        <input type="text" name="descricao" x-model="form.descricao" required
+                               placeholder="Ex.: Aluguel da Loja, Energia Elétrica, Contador"
+                               class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block font-semibold text-slate-700 mb-1">Categoria</label>
+                        <select name="categoria" x-model="form.categoria" class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                            {% for val, label in categorias %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-5">
+                        <label class="block font-semibold text-slate-700 mb-1">Valor Mensal (R$) *</label>
+                        <input type="number" step="0.01" min="0.01" name="valor_mensal" x-model="form.valor_mensal" required
+                               class="w-full px-3 py-2 border border-slate-200 rounded-lg font-bold">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block font-semibold text-slate-700 mb-1">Dia Vencimento *</label>
+                        <input type="number" min="1" max="31" name="dia_vencimento" x-model="form.dia_vencimento" required
+                               class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block font-semibold text-slate-700 mb-1">Forma Pagamento</label>
+                        <select name="tipo_pagamento" x-model="form.tipo_pagamento" class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                            <option value="">Opcional</option>
+                            {% for tp in tipos_pagamento %}
+                            <option value="{{ tp.pk_tipo_pagamento }}">{{ tp.tipo_pagamento }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-6">
+                        <label class="block font-semibold text-slate-700 mb-1">Fornecedor / Beneficiário</label>
+                        <select name="fornecedor" x-model="form.fornecedor" class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                            <option value="">Usar própria empresa (padrão)</option>
+                            {% for f in fornecedores %}
+                            <option value="{{ f.pk_chave }}">{{ f.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-span-6">
+                        <label class="block font-semibold text-slate-700 mb-1">Plano de Contas</label>
+                        <select name="plano_contas" x-model="form.plano_contas" class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                            <option value="">Opcional</option>
+                            {% for pc in planos_contas %}
+                            <option value="{{ pc.pk }}">{{ pc.nome }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <label class="flex items-center gap-2 font-semibold text-emerald-700 cursor-pointer">
+                        <input type="checkbox" name="lancar_mes_atual" value="1" checked class="rounded text-emerald-600">
+                        Lançar automaticamente no Contas a Pagar deste mês ({{ mes_atual }})
+                    </label>
+                    <input type="hidden" name="ativo" :value="form.ativo ? 'on' : ''">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" @click="modalAberto = false" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-[#0f2b48] hover:bg-[#153a61] text-white font-bold">
+                        <i class="fas fa-save mr-1"></i>Salvar Despesa
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function despesasFixasApp() {
+    return {
+        modalAberto: false,
+        form: {
+            pk: '',
+            descricao: '',
+            categoria: 'ALUGUEL',
+            valor_mensal: '',
+            dia_vencimento: 10,
+            fornecedor: '',
+            tipo_pagamento: '',
+            plano_contas: '',
+            centro_custo: '',
+            observacoes: '',
+            ativo: true,
+        },
+        abrirModalNova() {
+            this.form = {
+                pk: '', descricao: '', categoria: 'ALUGUEL', valor_mensal: '',
+                dia_vencimento: 10, fornecedor: '', tipo_pagamento: '',
+                plano_contas: '', centro_custo: '', observacoes: '', ativo: true,
+            };
+            this.modalAberto = true;
+        },
+        abrirModalEditar(d) {
+            this.form = { ...d };
+            this.modalAberto = true;
+        }
+    };
+}
+</script>
+{% endblock %}

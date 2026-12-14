@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% block title %}Pedidos de Venda{% endblock %}
+{% block page_title %}Pedidos de Venda{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <div class="bg-white rounded-xl shadow-sm border p-4 flex flex-wrap items-center justify-between gap-3">
+        <form method="get" class="flex flex-wrap items-center gap-2 flex-1">
+            <input type="text" name="q" value="{{ filtro_q }}"
+                   placeholder="Buscar por nº pedido, cliente ou observação..."
+                   class="flex-1 min-w-[220px] px-3 py-2 text-sm border rounded-lg">
+            <select name="situacao" class="px-3 py-2 text-sm border rounded-lg">
+                <option value="">Todos os status</option>
+                {% for cod, label in situacoes %}
+                <option value="{{ cod }}" {% if filtro_situacao == cod %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-4 py-2 text-sm bg-gray-800 text-white rounded-lg hover:bg-gray-900">
+                <i class="fas fa-search mr-1"></i>Filtrar
+            </button>
+        </form>
+
+        <a href="{% url 'servicos:pedido_create' %}"
+           class="px-4 py-2 text-sm font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-sm">
+            <i class="fas fa-plus mr-1"></i>Novo Pedido de Venda
+        </a>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Pedido</th>
+                        <th class="px-4 py-3 text-left">Cliente</th>
+                        <th class="px-4 py-3 text-left">Origem / Pagamento</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Total</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y">
+                    {% for p in pedidos %}
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <a href="{% url 'servicos:pedido_detail' p.pk_chave %}" class="font-bold text-blue-700 hover:underline">
+                                {{ p.numero_formatado }}
+                            </a>
+                            <div class="text-xs text-gray-400">{{ p.data_criacao|date:"d/m/Y H:i" }}</div>
+                        </td>
+                        <td class="px-4 py-3 font-medium text-gray-800">{{ p.movimentacao.pessoa.nome }}</td>
+                        <td class="px-4 py-3 text-xs text-gray-600">
+                            <div>{{ p.get_origem_display }}{% if p.orcamento %} ({{ p.orcamento.numero }}){% endif %}</div>
+                            <div class="text-gray-400">{{ p.get_condicao_pagamento_display }}{% if p.forma_pagamento %} · {{ p.forma_pagamento.tipo_pagamento }}{% endif %}</div>
+                        </td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold
+                                {% if p.situacao == 'CONFIRMADO' %}bg-emerald-100 text-emerald-800
+                                {% elif p.situacao == 'CANCELADO' %}bg-red-100 text-red-800
+                                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                                {{ p.get_situacao_display }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold whitespace-nowrap">R$ {{ p.total|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                            <a href="{% url 'servicos:pedido_detail' p.pk_chave %}" class="text-blue-600 hover:text-blue-800" title="Abrir">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            {% if p.pode_editar %}
+                            <a href="{% url 'servicos:pedido_update' p.pk_chave %}" class="text-amber-600 hover:text-amber-800" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            {% endif %}
+                            <a href="{% url 'servicos:pedido_print' p.pk_chave %}" target="_blank" class="text-gray-600 hover:text-gray-900" title="Imprimir A4">
+                                <i class="fas fa-print"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-10 text-center text-gray-400">
+                            Nenhum pedido de venda encontrado.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

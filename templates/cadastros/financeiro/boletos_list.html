@@ -1,0 +1,195 @@
+{% extends 'base.html' %}
+{% block title %}Boletos Bancários (API){% endblock %}
+{% block page_title %}Financeiro — Boletos Bancários{% endblock %}
+
+{% block content %}
+<div x-data="{ modalNovo: false, modo: 'titulo' }" class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Boletos Bancários via API</h1>
+            <p class="text-sm text-slate-500">Emissão, PDF com código de barras + Pix, consulta de status e liquidação integrada ao Contas a Receber e Conta Bancária.</p>
+        </div>
+        <div class="flex gap-2">
+            <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl">
+                <i class="fas fa-sliders mr-1"></i>Configurar APIs Bancárias
+            </a>
+            <button type="button" @click="modalNovo = true" class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white text-xs font-bold rounded-xl shadow-sm">
+                <i class="fas fa-barcode mr-1.5"></i>Emitir Novo Boleto
+            </button>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <form method="get" class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3 text-xs">
+        <input type="text" name="q" value="{{ q }}" placeholder="Buscar por pagador, nosso número ou documento..."
+               class="flex-1 min-w-[220px] px-3 py-2 border border-slate-200 rounded-lg">
+        <select name="status" class="px-3 py-2 border border-slate-200 rounded-lg">
+            <option value="">Todos os status</option>
+            <option value="REGISTRADO" {% if status_filtro == 'REGISTRADO' %}selected{% endif %}>Registrado / Aberto</option>
+            <option value="PAGO" {% if status_filtro == 'PAGO' %}selected{% endif %}>Pago / Liquidado</option>
+            <option value="CANCELADO" {% if status_filtro == 'CANCELADO' %}selected{% endif %}>Cancelado</option>
+        </select>
+        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg">Filtrar</button>
+    </form>
+
+    <!-- Tabela de Boletos -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px]">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Nosso Nº / Doc</th>
+                        <th class="px-4 py-3 text-left">Pagador</th>
+                        <th class="px-4 py-3 text-left">Banco / API</th>
+                        <th class="px-4 py-3 text-center">Vencimento</th>
+                        <th class="px-4 py-3 text-right">Valor</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for b in boletos %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3">
+                            <div class="font-mono font-bold text-slate-900">{{ b.nosso_numero }}</div>
+                            <div class="text-[11px] text-slate-500">{{ b.seu_numero|default:"—" }}</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="font-semibold text-slate-800">{{ b.pagador.nome }}</div>
+                            {% if b.linha_digitavel %}
+                            <button type="button" onclick="navigator.clipboard.writeText('{{ b.linha_digitavel }}'); alert('Linha digitável copiada!')"
+                                    class="text-[10px] font-mono text-indigo-600 hover:underline mt-0.5">
+                                <i class="fas fa-copy mr-0.5"></i>{{ b.linha_digitavel|truncatechars:36 }}
+                            </button>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-slate-600">
+                            <div>{{ b.conta_bancaria.agencia.banco.nome }}</div>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 font-bold">{{ b.provedor }} ({{ b.ambiente }})</span>
+                        </td>
+                        <td class="px-4 py-3 text-center font-semibold">{{ b.data_vencimento|date:"d/m/Y" }}</td>
+                        <td class="px-4 py-3 text-right font-black text-slate-900">R$ {{ b.valor_nominal|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold
+                                {% if b.status == 'PAGO' %}bg-emerald-100 text-emerald-800
+                                {% elif b.status == 'CANCELADO' %}bg-slate-200 text-slate-600
+                                {% elif b.status == 'ERRO' %}bg-red-100 text-red-800
+                                {% else %}bg-blue-100 text-blue-800{% endif %}">
+                                {{ b.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                            <a href="{% url 'cadastros:boleto_pdf' b.pk_chave %}" target="_blank"
+                               class="inline-block px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold" title="Abrir PDF do Boleto">
+                                <i class="fas fa-file-pdf"></i> PDF
+                            </a>
+                            {% if b.status == 'REGISTRADO' or b.status == 'VENCIDO' %}
+                            <form method="post" action="{% url 'cadastros:boleto_consultar' b.pk_chave %}" class="inline">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold" title="Consultar status na API">
+                                    <i class="fas fa-sync"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'cadastros:boleto_liquidar' b.pk_chave %}" class="inline"
+                                  onsubmit="return confirm('Confirmar liquidação do boleto {{ b.nosso_numero }}? Isso baixará o título e creditará no banco.')">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold" title="Confirmar Liquidação">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'cadastros:boleto_cancelar' b.pk_chave %}" class="inline"
+                                  onsubmit="return confirm('Cancelar o boleto {{ b.nosso_numero }}?')">
+                                {% csrf_token %}
+                                <button type="submit" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-bold" title="Cancelar Boleto">
+                                    <i class="fas fa-ban"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-6 py-10 text-center text-slate-400">
+                            Nenhum boleto emitido ainda. Clique em <strong>Emitir Novo Boleto</strong> para gerar o primeiro.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Modal Emitir Boleto -->
+    <div x-show="modalNovo" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+        <div @click.away="modalNovo = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div class="px-6 py-4 bg-[#0f2b48] text-white flex items-center justify-between">
+                <h3 class="text-sm font-bold"><i class="fas fa-barcode text-amber-400 mr-2"></i>Emitir Boleto Bancário</h3>
+                <button type="button" @click="modalNovo = false" class="text-slate-300 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <form method="post" action="{% url 'cadastros:boleto_emitir' %}" class="p-6 space-y-4 text-xs">
+                {% csrf_token %}
+
+                <div class="flex gap-2 p-1 bg-slate-100 rounded-xl">
+                    <button type="button" @click="modo = 'titulo'" :class="modo === 'titulo' ? 'bg-white shadow text-slate-900' : 'text-slate-500'" class="flex-1 py-1.5 rounded-lg font-bold">De Título a Receber</button>
+                    <button type="button" @click="modo = 'avulso'" :class="modo === 'avulso' ? 'bg-white shadow text-slate-900' : 'text-slate-500'" class="flex-1 py-1.5 rounded-lg font-bold">Boleto Avulso</button>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Conta Bancária / Provedor API *</label>
+                    <select name="conta_bancaria_id" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-semibold">
+                        {% for c in contas %}
+                        <option value="{{ c.id }}">{{ c }} — [{{ c.get_provedor_boleto_display }}]</option>
+                        {% empty %}
+                        <option value="">Cadastre uma Conta Bancária primeiro</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div x-show="modo === 'titulo'">
+                    <label class="block font-semibold text-slate-700 mb-1">Título a Receber em Aberto *</label>
+                    <select name="titulo_id" :disabled="modo !== 'titulo'" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        <option value="">Selecione um título...</option>
+                        {% for t in titulos_abertos %}
+                        <option value="{{ t.pk_chave }}">#{{ t.numero_documento }} ({{ t.parcela }}/{{ t.total_parcelas }}) — {{ t.pessoa.nome }} — Venc {{ t.data_vencimento|date:"d/m/Y" }} — R$ {{ t.valor_saldo|floatformat:2 }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div x-show="modo === 'avulso'" class="space-y-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Pagador (Cliente) *</label>
+                        <select name="pagador_id" :disabled="modo !== 'avulso'" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                            {% for cli in clientes %}
+                            <option value="{{ cli.chave }}">{{ cli.nome }} {% if cli.cpf_cnpj %}({{ cli.cpf_cnpj }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Valor (R$) *</label>
+                            <input type="number" step="0.01" min="1" name="valor_nominal" :disabled="modo !== 'avulso'" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Vencimento *</label>
+                            <input type="date" name="data_vencimento" value="{{ hoje }}" :disabled="modo !== 'avulso'" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Seu Número</label>
+                            <input type="text" name="seu_numero" placeholder="Opcional" :disabled="modo !== 'avulso'" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="modalNovo = false" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-lg bg-[#0f2b48] hover:bg-[#153a61] text-white font-bold">
+                        <i class="fas fa-barcode mr-1"></i>Emitir Boleto Agora
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
