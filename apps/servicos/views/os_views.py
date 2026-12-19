@@ -411,7 +411,8 @@ def os_detail(request, pk):
     whatsapp_url = _montar_link_whatsapp(ordem)
     if portal_url:
         from urllib.parse import quote
-        whatsapp_url = f"{whatsapp_url}{quote(f'\nAcompanhe sua OS e baixe 2ª via pelo link: {portal_url}')}"
+        msg_portal = '\nAcompanhe sua OS e baixe 2ª via pelo link: ' + portal_url
+        whatsapp_url = f"{whatsapp_url}{quote(msg_portal)}"
 
     return render(request, 'servicos/os_detail.html', {
         'ordem': ordem,
