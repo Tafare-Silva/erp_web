@@ -60,12 +60,7 @@ class TipoPagamentoUpdateView(UpdateView):
     form_class = TipoPagamentoForm
     template_name = 'cadastros/tipos_pagamento/form.html'
     success_url = reverse_lazy('cadastros:tipo_pagamento_list')
-    pk_url_kwarg = 'nome'
-    
-    def get_object(self, queryset=None):
-        """Busca por nome ao invés de pk numérico."""
-        nome = self.kwargs.get('nome')
-        return self.model.objects.get(nome=nome)
+    pk_url_kwarg = 'pk'
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -87,12 +82,7 @@ class TipoPagamentoDeleteView(DeleteView):
     model = TipoPagamento
     template_name = 'cadastros/tipos_pagamento/confirm_delete.html'
     success_url = reverse_lazy('cadastros:tipo_pagamento_list')
-    pk_url_kwarg = 'nome'
-    
-    def get_object(self, queryset=None):
-        """Busca por nome ao invés de pk numérico."""
-        nome = self.kwargs.get('nome')
-        return self.model.objects.get(nome=nome)
+    pk_url_kwarg = 'pk'
     
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

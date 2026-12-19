@@ -85,8 +85,8 @@ urlpatterns = [
     # Tipos de Pagamento
     path('tipos-pagamento/', tipo_pagamento_views.TipoPagamentoListView.as_view(), name='tipo_pagamento_list'),
     path('tipos-pagamento/novo/', tipo_pagamento_views.TipoPagamentoCreateView.as_view(), name='tipo_pagamento_create'),
-    path('tipos-pagamento/<str:nome>/editar/', tipo_pagamento_views.TipoPagamentoUpdateView.as_view(), name='tipo_pagamento_update'),
-    path('tipos-pagamento/<str:nome>/excluir/', tipo_pagamento_views.TipoPagamentoDeleteView.as_view(), name='tipo_pagamento_delete'),
+    path('tipos-pagamento/<int:pk>/editar/', tipo_pagamento_views.TipoPagamentoUpdateView.as_view(), name='tipo_pagamento_update'),
+    path('tipos-pagamento/<int:pk>/excluir/', tipo_pagamento_views.TipoPagamentoDeleteView.as_view(), name='tipo_pagamento_delete'),
     
     # Pessoas
     path('pessoas/', pessoa_views.PessoaListView.as_view(), name='pessoa_list'),

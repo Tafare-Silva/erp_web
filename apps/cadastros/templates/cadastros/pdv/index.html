@@ -213,7 +213,10 @@
                 <div class="border-t border-gray-100 pt-3 text-center">
                     <div class="text-xs text-gray-400 mb-1">Total da <span x-text="tipoOperacao === 'CONDICIONAL' ? 'Condicional' : 'Venda'"></span></div>
                     <div class="text-3xl font-extrabold text-blue-600" x-text="formatMoney(totalGeral)"></div>
-                    <div class="text-xs text-gray-400 mt-1"><span x-text="itens.length"></span> item(ns)</div>
+                    <div class="text-xs text-gray-500 mt-1">
+                        <span x-text="itens.length"></span> item(ns) ·
+                        Qtd total: <strong class="text-gray-700" x-text="totalQuantidadeItens()"></strong>
+                    </div>
                 </div>
 
                 <div class="space-y-2 pt-1">
@@ -873,6 +876,11 @@ function pdvApp() {
 
         formatMoney(value) {
             return 'R$ ' + parseFloat(value || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        },
+
+        totalQuantidadeItens() {
+            const total = this.itens.reduce((acc, item) => acc + (parseFloat(item.quantidade) || 0), 0);
+            return Number.isInteger(total) ? total : total.toFixed(2).replace('.', ',');
         },
 
         handleShortcut(e) {

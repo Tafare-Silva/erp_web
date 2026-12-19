@@ -438,6 +438,10 @@
                                 <th class="px-2 py-2 text-left w-32">Marca *</th>
                                 <th class="px-2 py-2 text-left w-32">Divisão *</th>
                                 <th class="px-2 py-2 text-left w-24">Unidade *</th>
+                                <th class="px-2 py-2 text-left w-20">Tamanho</th>
+                                <th class="px-2 py-2 text-left w-24">Cor</th>
+                                <th class="px-2 py-2 text-left w-24">Coleção</th>
+                                <th class="px-2 py-2 text-left w-24">Gênero</th>
                                 <th class="px-2 py-2 text-left w-32">EAN</th>
                                 <th class="px-2 py-2 text-left w-20">NCM</th>
                             </tr>
@@ -479,6 +483,22 @@
                                             <option value="{{ unidade }}">{{ unidade }}</option>
                                             {% endfor %}
                                         </select>
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" x-model="prod.tamanho" placeholder="Ex: M, 42"
+                                            class="w-full px-1 py-1 text-xs border rounded">
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" x-model="prod.cor" placeholder="Ex: Preto"
+                                            class="w-full px-1 py-1 text-xs border rounded">
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" x-model="prod.colecao" placeholder="Ex: Verão"
+                                            class="w-full px-1 py-1 text-xs border rounded">
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" x-model="prod.genero" placeholder="Ex: Unissex"
+                                            class="w-full px-1 py-1 text-xs border rounded">
                                     </td>
                                     <td class="px-2 py-2">
                                         <input type="text" x-model="prod.ean" 
@@ -806,7 +826,11 @@ function entradaNFApp() {
                                 marca: '',
                                 divisao: '',
                                 unidade: 'UN',
-                                
+                                tamanho: '',
+                                cor: '',
+                                colecao: '',
+                                genero: '',
+                                ean: p.cean || '',
                             }));
 
                             // Guardar produtos encontrados para adicionar depois
@@ -1324,14 +1348,14 @@ function entradaNFApp() {
     },
 
     aplicarMargemPadrao(margem = 30) {
-        // Aplica margem padrão em todos os itens sem margem
+        const m = parseFloat(margem);
+        if (isNaN(m) || m < 0) return;
         this.itens.forEach(item => {
-            if (!item.margem || item.margem == 0) {
-                item.margem = margem;
-                this.calcularPrecoVenda(item);
-            }
+            item.margem = m;
+            this.calcularPrecoVenda(item);
         });
-        this.mostrarAlerta(`Margem de ${margem}% aplicada aos itens`, 'sucesso');
+        this.calcularTotais();
+        this.mostrarAlerta(`Margem de ${m}% aplicada a todos os itens`, 'sucesso');
     },
         
         mostrarAlerta(mensagem, tipo) {

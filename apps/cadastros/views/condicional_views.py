@@ -342,18 +342,37 @@ def _extrair_condicional_ids(selecionados, nao_selecionados, devolvidos):
 
 
 def _processar_devolucao_items(cond_ids_list, selecionados, devolvidos):
-    """Executa as queries de devolução usando Django ORM."""
+    """
+    Executa as queries de devolução usando Django ORM:
+    - Itens devolvidos (card vermelho) são removidos do condicional (ou têm a quantidade abatida se parcial)
+      para não reaparecerem ao reabrir a tela.
+    - Itens selecionados (card verde marcados) ficam marcados com -1 para serem carregados no PDV.
+    - Itens do card verde não selecionados permanecem no condicional com quantidade_devolvida=0.
+    """
+    from decimal import Decimal
+
     ItemPreVenda.objects.filter(
         item_movimentacao__movimentacao_id__in=cond_ids_list
     ).update(quantidade_devolvida=0)
 
     for item_dev in devolvidos:
-        ItemPreVenda.objects.filter(
-            item_movimentacao_id=item_dev['item_id']
-        ).update(
-            quantidade_devolvida=item_dev['qtd'],
-            vendedor_id=item_dev.get('vendedor_id') or None
-        )
+        item_mov = ItemMovimentacaoEstoque.objects.filter(id=item_dev['item_id']).first()
+        if not item_mov:
+            continue
+        qtd_dev = abs(Decimal(str(item_dev.get('qtd') or 0)))
+        qtd_atual = abs(item_mov.quantidade or Decimal('0'))
+        if qtd_dev <= 0:
+            continue
+
+        if qtd_dev >= qtd_atual:
+            item_mov.delete()
+        else:
+            nova_qtd = qtd_atual - qtd_dev
+            sinal = Decimal('-1') if item_mov.quantidade < 0 else Decimal('1')
+            item_mov.quantidade = sinal * nova_qtd
+            item_mov.vr_total_bruto = sinal * (nova_qtd * (item_mov.vr_unitario_bruto or Decimal('0')))
+            item_mov.vr_total_liquido = sinal * (nova_qtd * (item_mov.vr_unitario_liquido or Decimal('0')))
+            item_mov.save(update_fields=['quantidade', 'vr_total_bruto', 'vr_total_liquido'])
 
     for item_sel in selecionados:
         ItemPreVenda.objects.filter(
@@ -364,6 +383,10 @@ def _processar_devolucao_items(cond_ids_list, selecionados, devolvidos):
         )
 
     for cid in cond_ids_list:
+        mov = MovimentacaoEstoque.objects.filter(pk_chave=cid).first()
+        if mov:
+            mov.recalcular_totais()
+            mov.save(update_fields=['vr_total_bruto', 'vr_total_liquido'])
         remaining = ItemMovimentacaoEstoque.objects.filter(movimentacao_id=cid).count()
         if remaining == 0:
             PreVenda.objects.filter(movimentacao_id=cid).update(efetivada=True)

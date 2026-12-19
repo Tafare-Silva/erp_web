@@ -44,8 +44,8 @@
                                 <i class="fas {{ tipo.get_icone }} text-green-600"></i>
                             </div>
                             <div class="ml-4">
-                                <div class="text-sm font-medium text-gray-900">{{ tipo.nome }}</div>
-                                <div class="text-sm text-gray-500">{{ tipo.get_controle_cheque_display }}</div>
+                                <div class="text-sm font-medium text-gray-900">{{ tipo.nome|default:tipo.tipo_pagamento }}</div>
+                                <div class="text-sm text-gray-500">{{ tipo.tipo_pagamento }}</div>
                             </div>
                         </div>
                     </td>
@@ -66,11 +66,11 @@
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div class="flex items-center justify-end gap-2">
-                            <a href="{% url 'cadastros:tipo_pagamento_update' tipo.nome %}" 
+                            <a href="{% url 'cadastros:tipo_pagamento_update' tipo.pk_tipo_pagamento %}" 
                                class="inline-flex items-center px-3 py-1.5 bg-yellow-50 text-yellow-700 rounded-lg hover:bg-yellow-100 transition">
                                 <i class="fas fa-edit mr-1"></i>Editar
                             </a>
-                            <a href="{% url 'cadastros:tipo_pagamento_delete' tipo.nome %}" 
+                            <a href="{% url 'cadastros:tipo_pagamento_delete' tipo.pk_tipo_pagamento %}" 
                                class="inline-flex items-center px-3 py-1.5 bg-red-50 text-red-700 rounded-lg hover:bg-red-100 transition">
                                 <i class="fas fa-trash mr-1"></i>Excluir
                             </a>
