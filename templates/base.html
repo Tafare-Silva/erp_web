@@ -6,6 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ brand_name }}{% endblock %}</title>
+    {% if brand_logo_url %}<link rel="icon" type="image/png" href="{{ brand_logo_url }}">{% endif %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -62,7 +63,7 @@
             <!-- Logo -->
             <div class="h-14 flex items-center border-b border-sidebar-border px-4 flex-shrink-0">
                 <a href="{% url 'core:home' %}" class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-lg bg-brand-700 flex items-center justify-center flex-shrink-0 shadow-lg shadow-brand-900/40 overflow-hidden">
+                    <div class="w-9 h-9 rounded-lg {% if brand_logo_url %}bg-white p-0.5{% else %}bg-brand-700{% endif %} flex items-center justify-center flex-shrink-0 shadow-lg shadow-brand-900/40 overflow-hidden">
                         {% if brand_logo_url %}
                         <img src="{{ brand_logo_url }}" alt="{{ brand_name }}" class="w-full h-full object-contain">
                         {% else %}
@@ -249,6 +250,12 @@
                         <a href="{% url 'estoque:local_estoque_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/estoque/locais/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-location-dot w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Locais</span>
                         </a>
+                        <a href="{% url 'estoque:curva_abc' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/estoque/curva-abc/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-chart-pie w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Curva ABC & Compras</span>
+                        </a>
+                        <a href="{% url 'estoque:inventario_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/estoque/inventarios/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-clipboard-check w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Inventário / Balanço</span>
+                        </a>
                     </div>
                 </div>
 
@@ -289,6 +296,15 @@
                         <a href="{% url 'cadastros:boletos_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/boletos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-barcode text-amber-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Boletos Bancários</span>
                         </a>
+                        <a href="{% url 'cadastros:dre_fluxo' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/dre-fluxo/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-chart-line text-emerald-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">DRE &amp; Fluxo de Caixa</span>
+                        </a>
+                        <a href="{% url 'cadastros:regua_cobranca' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/regua-cobranca/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fab fa-whatsapp text-green-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Régua de Cobrança</span>
+                        </a>
+                        <a href="{% url 'cadastros:comissoes' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/comissoes/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-hand-holding-dollar text-amber-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Comissões</span>
+                        </a>
                     </div>
                 </div>
 
@@ -316,6 +332,12 @@
                         </a>
                         <a href="{% url 'fiscal:nfe_create' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-cart-plus w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Por Venda</span>
+                        </a>
+                        <a href="{% url 'fiscal:pacote_contador' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                            <i class="fas fa-file-zipper text-amber-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Pacote Contador</span>
+                        </a>
+                        <a href="{% url 'fiscal:dfe_destinadas_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/fiscal/destinadas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-cloud-arrow-down text-sky-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Notas Destinadas (DF-e)</span>
                         </a>
                         <a href="{% url 'fiscal:certificado_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-shield-halved w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Certificados</span>
@@ -355,7 +377,7 @@
                 </div>
 
                 <!-- Configurações -->
-                <div x-data="{ open: {% if '/cadastros/ncm/' in request.path or '/cadastros/cfop/' in request.path or '/cadastros/divisao-impostos/' in request.path or '/cadastros/empresa/' in request.path %}true{% else %}false{% endif %} }">
+                <div x-data="{ open: {% if '/cadastros/ncm/' in request.path or '/cadastros/cfop/' in request.path or '/cadastros/divisao-impostos/' in request.path or '/cadastros/empresa/' in request.path or '/seguranca/' in request.path %}true{% else %}false{% endif %} }">
                     <button @click="sidebarOpen ? open = !open : null"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth"
                             :title="!sidebarOpen ? 'Configurações' : ''">
@@ -379,6 +401,14 @@
                         <a href="{% url 'cadastros:divisao_impostos_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/divisao-impostos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-percent w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Div. Impostos</span>
                         </a>
+                        {% if permissoes_usuario.pode_config_usuarios %}
+                        <a href="{% url 'core:seguranca_perfis' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/seguranca/perfis/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-user-shield text-emerald-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Usuários &amp; Perfis</span>
+                        </a>
+                        <a href="{% url 'core:auditoria_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/seguranca/auditoria/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-shield-halved text-indigo-400 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Log de Auditoria</span>
+                        </a>
+                        {% endif %}
                     </div>
                 </div>
             </nav>

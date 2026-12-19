@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal do Cliente — Orçamento {{ orcamento.numero }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+    <header class="bg-slate-900 text-white py-4 px-4 shadow-md">
+        <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <p class="text-xs uppercase tracking-wider text-slate-400">Portal do Cliente · Proposta Comercial</p>
+                <h1 class="text-lg font-extrabold">{% firstof empresa.nome_fantasia empresa.pessoa.nome "Empresa" %}</h1>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white">
+                Orçamento {{ orcamento.numero }}
+            </span>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-4 space-y-5 my-4">
+        {% if mensagem_feedback %}
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+            <i class="fas fa-check-circle text-emerald-600"></i>
+            <span>{{ mensagem_feedback }}</span>
+        </div>
+        {% endif %}
+        {% if erro_feedback %}
+        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2">
+            <i class="fas fa-exclamation-circle"></i>
+            <span>{{ erro_feedback }}</span>
+        </div>
+        {% endif %}
+
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <p class="text-xs font-bold uppercase text-slate-400">Cliente</p>
+                <p class="text-base font-extrabold text-slate-900">{% firstof orcamento.pessoa.nome orcamento.nome_cliente "Consumidor" %}</p>
+                <p class="text-xs text-slate-500 mt-1">
+                    Emissão: {{ orcamento.data_emissao|date:"d/m/Y" }}
+                    {% if orcamento.data_validade %} · Validade: {{ orcamento.data_validade|date:"d/m/Y" }}{% endif %}
+                </p>
+            </div>
+            <div class="text-right">
+                <p class="text-xs font-bold uppercase text-slate-400">Situação</p>
+                <span class="inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold {% if orcamento.situacao == 'APROVADO' or orcamento.situacao == 'CONVERTIDO' %}bg-emerald-100 text-emerald-800{% elif orcamento.situacao == 'REPROVADO' %}bg-red-100 text-red-800{% else %}bg-blue-100 text-blue-800{% endif %}">
+                    {{ orcamento.get_situacao_display }}
+                </span>
+            </div>
+        </section>
+
+        {% if pode_aprovar %}
+        <section class="bg-emerald-50 border border-emerald-300 rounded-2xl p-5 shadow-sm">
+            <h2 class="text-base font-extrabold text-emerald-900 mb-1">
+                <i class="fas fa-check-double mr-1.5"></i>Aprovar este Orçamento com 1 clique
+            </h2>
+            <p class="text-sm text-emerald-800 mb-3">
+                Valor total da proposta: <strong>R$ {{ orcamento.valor_total|floatformat:2 }}</strong>
+            </p>
+            <form method="post" class="space-y-3">
+                {% csrf_token %}
+                <input type="text" name="observacao_cliente" placeholder="Alguma observação ou prazo desejado? (opcional)"
+                       class="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" name="acao" value="aprovar"
+                            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm">
+                        <i class="fas fa-thumbs-up mr-1.5"></i>Aprovar Orçamento
+                    </button>
+                    <button type="submit" name="acao" value="reprovar"
+                            class="px-4 py-2.5 bg-white hover:bg-red-50 text-red-700 border border-red-300 rounded-xl text-sm font-semibold">
+                        <i class="fas fa-times mr-1.5"></i>Recusar
+                    </button>
+                </div>
+            </form>
+        </section>
+        {% endif %}
+
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-slate-800">Itens do Orçamento</h3>
+                <span class="text-sm font-extrabold text-blue-700">Total: R$ {{ orcamento.valor_total|floatformat:2 }}</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Produto / Serviço</th>
+                            <th class="px-4 py-2.5 text-right">Qtd</th>
+                            <th class="px-4 py-2.5 text-right">Unitário</th>
+                            <th class="px-4 py-2.5 text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for item in itens %}
+                        <tr>
+                            <td class="px-4 py-2.5 font-medium">{{ item.descricao|default:item.produto.nome }}</td>
+                            <td class="px-4 py-2.5 text-right">{{ item.quantidade|floatformat:2 }}</td>
+                            <td class="px-4 py-2.5 text-right">R$ {{ item.vr_unitario|floatformat:2 }}</td>
+                            <td class="px-4 py-2.5 text-right font-semibold">R$ {{ item.vr_total|floatformat:2 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-4 text-xs text-slate-600">
+                {% if orcamento.frete > 0 %}
+                <span>Frete: <strong>R$ {{ orcamento.frete|floatformat:2 }}</strong></span>
+                {% endif %}
+                {% if orcamento.desconto_total > 0 %}
+                <span>Desconto: <strong class="text-red-600">- R$ {{ orcamento.desconto_total|floatformat:2 }}</strong></span>
+                {% endif %}
+                <span class="text-sm text-slate-900">Total: <strong>R$ {{ orcamento.valor_total|floatformat:2 }}</strong></span>
+            </div>
+        </section>
+
+        {% if orcamento.observacoes %}
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm text-sm">
+            <p class="text-xs font-bold uppercase text-slate-400 mb-1">Observações</p>
+            <p class="text-slate-700 whitespace-pre-line">{{ orcamento.observacoes }}</p>
+        </section>
+        {% endif %}
+    </main>
+</body>
+</html>

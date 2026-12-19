@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}Régua de Cobrança - {{ brand_name }}{% endblock %}
+{% block page_title %}Régua de Cobrança (WhatsApp & E-mail){% endblock %}
+
+{% block content %}
+<div class="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Régua de Cobrança</h1>
+            <p class="text-sm text-slate-500">Cobrança preventiva (até {{ dias_antecedencia }} dias antes), vencendo hoje e títulos em atraso — com linha digitável, Pix e 2ª via PDF</p>
+        </div>
+        <form method="get" class="flex items-center gap-2">
+            <label class="text-xs font-bold text-slate-600">Antecedência (dias):</label>
+            <input type="number" name="dias" value="{{ dias_antecedencia }}" min="1" max="15"
+                   class="w-20 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg">
+            <button type="submit" class="px-3.5 py-1.5 bg-brand-700 text-white rounded-lg text-xs font-bold">Atualizar</button>
+        </form>
+    </div>
+
+    <!-- Resumo das 3 faixas -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-red-200 p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase text-red-600">Vencidos (Em Atraso)</p>
+            <p class="text-2xl font-extrabold text-red-600 mt-1">R$ {{ totais.atrasados|floatformat:2 }}</p>
+            <p class="text-xs text-slate-400">{{ faixas.atrasados|length }} título(s)</p>
+        </div>
+        <div class="bg-white rounded-xl border border-amber-200 p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase text-amber-700">Vencendo Hoje ({{ hoje|date:"d/m/Y" }})</p>
+            <p class="text-2xl font-extrabold text-amber-700 mt-1">R$ {{ totais.vencendo_hoje|floatformat:2 }}</p>
+            <p class="text-xs text-slate-400">{{ faixas.vencendo_hoje|length }} título(s)</p>
+        </div>
+        <div class="bg-white rounded-xl border border-blue-200 p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase text-blue-700">Lembrete Preventivo (Próx. {{ dias_antecedencia }} dias)</p>
+            <p class="text-2xl font-extrabold text-blue-700 mt-1">R$ {{ totais.vencendo_em_breve|floatformat:2 }}</p>
+            <p class="text-xs text-slate-400">{{ faixas.vencendo_em_breve|length }} título(s)</p>
+        </div>
+    </div>
+
+    <!-- Listas por faixa -->
+    {% for chave, lista in faixas.items %}
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <h2 class="text-sm font-extrabold text-slate-800">
+                {% if chave == 'atrasados' %}<span class="text-red-600"><i class="fas fa-exclamation-triangle mr-1.5"></i>Vencidos / Em Atraso</span>
+                {% elif chave == 'vencendo_hoje' %}<span class="text-amber-700"><i class="fas fa-clock mr-1.5"></i>Vencendo Hoje</span>
+                {% else %}<span class="text-blue-700"><i class="fas fa-bell mr-1.5"></i>Vencendo nos Próximos {{ dias_antecedencia }} Dias</span>{% endif %}
+            </h2>
+            <span class="text-xs font-bold text-slate-500">{{ lista|length }} título(s)</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="text-xs uppercase text-slate-400 border-b border-slate-100">
+                    <tr>
+                        <th class="px-4 py-2.5 text-left">Cliente</th>
+                        <th class="px-4 py-2.5 text-left">Documento</th>
+                        <th class="px-4 py-2.5 text-center">Vencimento</th>
+                        <th class="px-4 py-2.5 text-right">Saldo</th>
+                        <th class="px-4 py-2.5 text-right">Ações de Cobrança</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for item in lista %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-semibold text-slate-800">
+                            {{ item.titulo.pessoa.nome|default:"Cliente" }}
+                            {% if item.email %}<span class="block text-[11px] text-slate-400">{{ item.email }}</span>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-xs text-slate-600">
+                            {{ item.titulo.numero_documento|default:item.titulo.pk_chave }}
+                            {% if item.boleto %}<span class="block text-[11px] text-emerald-700 font-semibold">Com Boleto / Pix</span>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-center text-xs">
+                            <span class="font-bold">{{ item.titulo.data_vencimento|date:"d/m/Y" }}</span>
+                            {% if item.dias_atraso > 0 %}<span class="block text-red-600 font-semibold">{{ item.dias_atraso }}d atraso</span>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right font-extrabold text-slate-900">R$ {{ item.titulo.valor_saldo|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right">
+                            <div class="inline-flex flex-wrap justify-end gap-1.5">
+                                <a href="{{ item.whatsapp_url }}" target="_blank" rel="noopener"
+                                   class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold">
+                                    <i class="fab fa-whatsapp mr-1"></i>WhatsApp
+                                </a>
+                                {% if item.email %}
+                                <form method="post" action="{% url 'cadastros:regua_enviar_email' item.titulo.pk_chave %}" class="inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="mensagem" value="{{ item.mensagem }}">
+                                    <button type="submit" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold">
+                                        <i class="fas fa-envelope mr-1"></i>E-mail
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="px-4 py-6 text-center text-xs text-slate-400">Nenhum título nesta faixa.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

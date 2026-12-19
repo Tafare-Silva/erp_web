@@ -84,8 +84,13 @@
                     <td class="px-4 py-3 text-right font-bold text-green-700">R$ {{ entrada.vr_total_bruto|floatformat:2 }}</td>
                     
                     <td class="px-4 py-3 text-center space-x-3">
-                        <a href="{% url 'cadastros:detalhe_entrada' entrada.pk %}" class="text-blue-600"><i class="fas fa-eye text-lg"></i></a>
-                        <a href="{% url 'cadastros:editar_entrada' entrada.pk %}" class="text-yellow-500"><i class="fas fa-edit text-lg"></i></a>
+                        <a href="{% url 'cadastros:detalhe_entrada' entrada.pk %}" class="text-blue-600" title="Visualizar"><i class="fas fa-eye text-lg"></i></a>
+                        <a href="{% url 'cadastros:editar_entrada' entrada.pk %}" class="text-yellow-500" title="Editar"><i class="fas fa-edit text-lg"></i></a>
+                        {% if entrada.chave_nfe %}
+                        <a href="{% url 'fiscal:nfe_devolucao_entrada' entrada.pk %}" class="text-amber-600 hover:text-amber-800" title="Gerar NF-e de Devolução">
+                            <i class="fas fa-rotate-left text-lg"></i>
+                        </a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

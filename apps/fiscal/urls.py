@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, views_nfse
+from . import views, views_nfse, views_devolucao_pacote, views_dfe
 
 app_name = 'fiscal'
 
@@ -11,6 +11,15 @@ urlpatterns = [
     path('nfe/<int:pk>/cancelar/', views.nfe_cancelar, name='nfe_cancelar'),
     path('nfe/<int:pk>/cce/', views.nfe_cce, name='nfe_cce'),
     path('nfe/<int:pk>/xml/', views.nfe_download_xml, name='nfe_download_xml'),
+    path('nfe/<int:nfe_pk>/devolucao/', views_devolucao_pacote.devolucao_venda_view, name='nfe_devolucao_venda'),
+    path('entrada/<int:mov_pk>/devolucao/', views_devolucao_pacote.devolucao_entrada_view, name='nfe_devolucao_entrada'),
+    path('pacote-contador/', views_devolucao_pacote.pacote_contador_view, name='pacote_contador'),
+    # Notas Destinadas (SEFAZ DistribuicaoDFe & Manifestação)
+    path('destinadas/', views_dfe.dfe_destinadas_list, name='dfe_destinadas_list'),
+    path('destinadas/buscar/', views_dfe.dfe_buscar_sefaz, name='dfe_buscar_sefaz'),
+    path('destinadas/<int:pk>/manifestar/', views_dfe.dfe_manifestar, name='dfe_manifestar'),
+    path('destinadas/<int:pk>/xml/', views_dfe.dfe_baixar_xml, name='dfe_baixar_xml'),
+    path('destinadas/<int:pk>/importada/', views_dfe.dfe_marcar_importada, name='dfe_marcar_importada'),
     path('nfe/<int:pk>/danfe/', views.nfe_danfe, name='nfe_danfe'),
     path('nfe/<int:pk>/simular-autorizar/', views.nfe_simular_autorizar, name='nfe_simular_autorizar'),
     path('api/buscar-clientes/', views.api_buscar_clientes, name='api_buscar_clientes'),
@@ -42,6 +51,7 @@ urlpatterns = [
     path('nfse/consultar-municipio/', views_nfse.nfse_consultar_municipio, name='nfse_consultar_municipio'),
     path('nfse/<int:pk>/', views_nfse.nfse_detail, name='nfse_detail'),
     path('nfse/<int:pk>/emitir/', views_nfse.nfse_emitir, name='nfse_emitir'),
+    path('nfse/<int:pk>/importar-portal/', views_nfse.nfse_importar_portal, name='nfse_importar_portal'),
     path('nfse/<int:pk>/cancelar/', views_nfse.nfse_cancelar, name='nfse_cancelar'),
     path('nfse/<int:pk>/danfse/', views_nfse.nfse_danfse, name='nfse_danfse'),
     path('nfse/<int:pk>/xml/', views_nfse.nfse_xml, name='nfse_xml'),

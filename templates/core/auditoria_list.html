@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}Log de Auditoria{% endblock %}
+{% block page_title %}Configurações — Log de Auditoria{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-5">
+
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Log de Auditoria do Sistema</h1>
+            <p class="text-sm text-slate-500">Rastreamento completo de logins, criações, alterações, baixas, cancelamentos, emissões fiscais e tentativas de acesso negado.</p>
+        </div>
+        <a href="{% url 'core:seguranca_perfis' %}" class="px-4 py-2 bg-[#0f2b48] text-white text-xs font-bold rounded-xl">
+            <i class="fas fa-user-shield mr-1.5"></i>Usuários &amp; Perfis
+        </a>
+    </div>
+
+    <form method="get" class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3 text-xs shadow-xs">
+        <input type="text" name="q" value="{{ q }}" placeholder="Buscar usuário, descrição, tabela ou ID..."
+               class="flex-1 min-w-[220px] px-3 py-2 border border-slate-300 rounded-lg">
+        <select name="acao" class="px-3 py-2 border border-slate-300 rounded-lg">
+            <option value="">Todas as ações</option>
+            {% for cod, label in acoes %}
+            <option value="{{ cod }}" {% if acao_filtro == cod %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input type="text" name="modulo" value="{{ modulo_filtro }}" placeholder="Módulo (ex.: Fiscal, Financeiro)"
+               class="px-3 py-2 border border-slate-300 rounded-lg">
+        <button type="submit" class="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg">Filtrar</button>
+    </form>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px]">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Data / Hora</th>
+                        <th class="px-4 py-3 text-left">Usuário</th>
+                        <th class="px-4 py-3 text-center">Ação</th>
+                        <th class="px-4 py-3 text-left">Módulo / Modelo</th>
+                        <th class="px-4 py-3 text-left">Descrição</th>
+                        <th class="px-4 py-3 text-center">IP</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for log in logs %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-2.5 whitespace-nowrap font-mono text-slate-600">{{ log.criado_em|date:"d/m/Y H:i:s" }}</td>
+                        <td class="px-4 py-2.5 font-bold text-slate-800">{{ log.usuario_nome|default:"Sistema" }}</td>
+                        <td class="px-4 py-2.5 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold
+                                {% if log.acao == 'ACESSO_NEGADO' or log.acao == 'EXCLUSAO' or log.acao == 'CANCELAMENTO' %}bg-red-100 text-red-800
+                                {% elif log.acao == 'TRANSMISSAO' or log.acao == 'BAIXA' %}bg-emerald-100 text-emerald-800
+                                {% elif log.acao == 'LOGIN' %}bg-indigo-100 text-indigo-800
+                                {% else %}bg-blue-100 text-blue-800{% endif %}">
+                                {{ log.get_acao_display }}
+                            </span>
+                        </td>
+                        <td class="px-4 py-2.5 text-slate-600">
+                            <div class="font-semibold">{{ log.modulo }}</div>
+                            {% if log.modelo %}<div class="text-[10px] text-slate-400">{{ log.modelo }}{% if log.objeto_id %} #{{ log.objeto_id }}{% endif %}</div>{% endif %}
+                        </td>
+                        <td class="px-4 py-2.5 text-slate-700">{{ log.descricao }}</td>
+                        <td class="px-4 py-2.5 text-center font-mono text-[11px] text-slate-400">{{ log.ip|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="px-6 py-10 text-center text-slate-400">Nenhum evento de auditoria registrado ainda.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

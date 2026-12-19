@@ -60,6 +60,11 @@
             <a href="{% url 'fiscal:nfe_cce' nota.pk %}" class="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-medium px-3.5 py-2 rounded-lg shadow-sm transition text-sm">
                 <i class="fas fa-pen"></i> Carta de Correção (CC-e)
             </a>
+            {% if nota.finalidade != 4 %}
+            <a href="{% url 'fiscal:nfe_devolucao_venda' nota.pk %}" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-3.5 py-2 rounded-lg shadow-sm transition text-sm">
+                <i class="fas fa-rotate-left"></i> Devolver Itens
+            </a>
+            {% endif %}
             {% endif %}
 
             <!-- Download XML -->

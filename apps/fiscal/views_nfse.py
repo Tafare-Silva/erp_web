@@ -113,13 +113,40 @@ def nfse_da_os(request, os_pk):
 @login_required
 def nfse_detail(request, pk):
     nfse = get_object_or_404(
-        NFSe.objects.select_related('empresa__pessoa', 'tomador', 'ordem_servico', 'servico_fiscal'),
+        NFSe.objects.select_related('empresa__pessoa', 'empresa__certificado_digital', 'tomador', 'ordem_servico', 'servico_fiscal'),
         pk=pk,
+    )
+    tem_certificado = bool(nfse.empresa.certificado_digital_id and nfse.empresa.certificado_digital.ativo)
+    portal_emissor_url = (
+        'https://www.nfse.gov.br/EmissorNacional'
+        if nfse.ambiente == 'P'
+        else 'https://www.producaorestrita.nfse.gov.br/EmissorNacional'
     )
     return render(request, 'fiscal/nfse_detail.html', {
         'nfse': nfse,
         'whatsapp_url': NFSeService.montar_link_whatsapp(nfse),
+        'tem_certificado': tem_certificado,
+        'portal_emissor_url': portal_emissor_url,
     })
+
+
+@login_required
+@require_POST
+def nfse_importar_portal(request, pk):
+    """Modo MEI (Portal gov.br): importa XML da NFS-e emitida no portal ou confirma número/chave manualmente."""
+    xml_file = request.FILES.get('xml_nfse')
+    try:
+        if xml_file:
+            nfse = NFSeService.importar_xml_nfse_autorizada(pk, xml_file.read())
+            messages.success(request, f'XML importado! NFS-e #{nfse.numero_nfse or nfse.numero_dps} marcada como Autorizada.')
+        else:
+            numero_nfse = request.POST.get('numero_nfse', '')
+            chave_acesso = request.POST.get('chave_acesso', '')
+            nfse = NFSeService.confirmar_emissao_manual_mei(pk, numero_nfse=numero_nfse, chave_acesso=chave_acesso)
+            messages.success(request, f'NFS-e #{nfse.numero_nfse or nfse.numero_dps} confirmada como Autorizada (Modo MEI)!')
+    except Exception as exc:
+        messages.error(request, f'Erro ao importar/confirmar NFS-e: {exc}')
+    return redirect('fiscal:nfse_detail', pk=pk)
 
 
 @login_required

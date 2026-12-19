@@ -1,0 +1,358 @@
+{% extends 'base.html' %}
+{% block title %}DRE Gerencial e Fluxo de Caixa Projetado{% endblock %}
+{% block page_title %}Financeiro — DRE Gerencial &amp; Fluxo de Caixa{% endblock %}
+
+{% block content %}
+<div x-data="{ aba: '{{ aba }}' }" class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho e Abas -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 print:hidden">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">DRE Gerencial &amp; Fluxo de Caixa Projetado</h1>
+            <p class="text-sm text-slate-500">Visão executiva de lucratividade real (competência) e projeção de caixa para 30, 60 e 90 dias.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
+                <button type="button" @click="aba = 'dre'"
+                        :class="aba === 'dre' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 rounded-lg transition-smooth">
+                    <i class="fas fa-chart-pie mr-1.5 text-indigo-600"></i>DRE Gerencial
+                </button>
+                <button type="button" @click="aba = 'fluxo'"
+                        :class="aba === 'fluxo' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 rounded-lg transition-smooth">
+                    <i class="fas fa-chart-line mr-1.5 text-emerald-600"></i>Fluxo de Caixa ({{ horizonte }}d)
+                </button>
+            </div>
+            <button type="button" onclick="window.print()" class="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl">
+                <i class="fas fa-print mr-1"></i>Imprimir / PDF
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 1: DRE GERENCIAL AUTOMÁTICA                                       -->
+    <!-- ===================================================================== -->
+    <div x-show="aba === 'dre'" x-cloak class="space-y-6">
+
+        <!-- Filtro de Período + Exportação -->
+        <form method="get" class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-end gap-3 text-xs print:hidden">
+            <input type="hidden" name="aba" value="dre">
+            <input type="hidden" name="horizonte" value="{{ horizonte }}">
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Mês de Referência</label>
+                <input type="month" name="mes" value="{{ mes_ref }}" onchange="this.form.submit()"
+                       class="px-3 py-2 border border-slate-300 rounded-lg font-bold text-slate-800">
+            </div>
+            <div class="text-slate-400 pb-2">ou período personalizado:</div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">De</label>
+                <input type="date" name="data_ini" value="{{ data_ini }}" class="px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-600 mb-1">Até</label>
+                <input type="date" name="data_fim" value="{{ data_fim }}" class="px-3 py-2 border border-slate-300 rounded-lg">
+            </div>
+            <button type="submit" class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white font-bold rounded-lg">
+                <i class="fas fa-filter mr-1"></i>Atualizar DRE
+            </button>
+            <a href="{% url 'cadastros:dre_exportar_csv' %}?data_ini={{ data_ini }}&data_fim={{ data_fim }}"
+               class="ml-auto px-4 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold rounded-lg">
+                <i class="fas fa-file-csv mr-1"></i>Exportar CSV
+            </a>
+        </form>
+
+        <!-- KPIs DRE -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Receita Líquida</div>
+                <div class="text-2xl font-black text-slate-900 mt-1">R$ {{ dre.receita_liquida|floatformat:2 }}</div>
+                <div class="text-[11px] text-slate-400 mt-1">Bruta: R$ {{ dre.receita_bruta_total|floatformat:2 }}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Lucro Bruto (após CMV)</div>
+                <div class="text-2xl font-black text-blue-700 mt-1">R$ {{ dre.lucro_bruto|floatformat:2 }}</div>
+                <div class="text-[11px] text-blue-600 font-semibold mt-1">Margem Bruta: {{ dre.margem_bruta_perc|floatformat:2 }}%</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Despesas Operacionais</div>
+                <div class="text-2xl font-black text-amber-600 mt-1">R$ {{ dre.despesas_operacionais|floatformat:2 }}</div>
+                <div class="text-[11px] text-slate-400 mt-1">Fixas cadastradas/mês: R$ {{ dre.despesas_fixas_cadastradas|floatformat:2 }}</div>
+            </div>
+            <div class="rounded-2xl border p-4 shadow-xs {% if dre.lucro_liquido < 0 %}bg-red-50 border-red-200{% else %}bg-emerald-50 border-emerald-200{% endif %}">
+                <div class="text-xs font-bold uppercase {% if dre.lucro_liquido < 0 %}text-red-700{% else %}text-emerald-800{% endif %}">Lucro Líquido</div>
+                <div class="text-2xl font-black mt-1 {% if dre.lucro_liquido < 0 %}text-red-700{% else %}text-emerald-900{% endif %}">
+                    R$ {{ dre.lucro_liquido|floatformat:2 }}
+                </div>
+                <div class="text-[11px] font-bold mt-1 {% if dre.lucro_liquido < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">
+                    Margem Líquida: {{ dre.margem_liquida_perc|floatformat:2 }}%
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabela DRE + Gráfico 6 Meses -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800">Demonstrativo Gerencial ({{ dre.data_ini|date:"d/m/Y" }} a {{ dre.data_fim|date:"d/m/Y" }})</h2>
+                </div>
+                <table class="w-full text-xs">
+                    <tbody class="divide-y divide-slate-100">
+                        <tr class="bg-slate-50/70 font-bold text-slate-900">
+                            <td class="px-5 py-2.5">(+) RECEITA OPERACIONAL BRUTA</td>
+                            <td class="px-5 py-2.5 text-right">R$ {{ dre.receita_bruta_total|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-8 py-2 text-slate-600">Venda de Mercadorias / Produtos (PDV, Pedidos, OS Peças)</td>
+                            <td class="px-5 py-2 text-right font-semibold">R$ {{ dre.receita_produtos_bruta|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-8 py-2 text-slate-600">Prestação de Serviços (OS / NFS-e)</td>
+                            <td class="px-5 py-2 text-right font-semibold">R$ {{ dre.receita_servicos|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="text-red-700">
+                            <td class="px-5 py-2.5 font-semibold">(-) Deduções, Descontos, Devoluções e Impostos</td>
+                            <td class="px-5 py-2.5 text-right font-bold">- R$ {{ dre.deducoes_total|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-8 py-1.5 text-slate-500">Descontos e Devoluções</td>
+                            <td class="px-5 py-1.5 text-right">- R$ {{ dre.descontos_vendas|add:dre.devolucoes|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-8 py-1.5 text-slate-500">Impostos s/ Faturamento <span class="text-[10px] text-slate-400">({{ dre.origem_impostos }})</span></td>
+                            <td class="px-5 py-1.5 text-right">- R$ {{ dre.impostos_faturamento|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="bg-blue-50/70 font-black text-blue-950">
+                            <td class="px-5 py-2.5">(=) RECEITA OPERACIONAL LÍQUIDA</td>
+                            <td class="px-5 py-2.5 text-right">R$ {{ dre.receita_liquida|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="text-red-700">
+                            <td class="px-5 py-2.5 font-semibold">(-) CMV — Custo Real das Mercadorias Vendidas</td>
+                            <td class="px-5 py-2.5 text-right font-bold">- R$ {{ dre.cmv_total|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="bg-slate-100 font-black text-slate-900">
+                            <td class="px-5 py-2.5">(=) LUCRO BRUTO ({{ dre.margem_bruta_perc|floatformat:2 }}%)</td>
+                            <td class="px-5 py-2.5 text-right">R$ {{ dre.lucro_bruto|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="text-red-700">
+                            <td class="px-5 py-2.5 font-semibold">(-) Despesas Operacionais (por Plano de Contas)</td>
+                            <td class="px-5 py-2.5 text-right font-bold">- R$ {{ dre.despesas_operacionais|floatformat:2 }}</td>
+                        </tr>
+                        {% for cat in dre.detalhe_despesas %}
+                        <tr>
+                            <td class="px-8 py-1.5 text-slate-600">{{ cat.categoria }}</td>
+                            <td class="px-5 py-1.5 text-right text-red-600">- R$ {{ cat.valor|floatformat:2 }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="bg-indigo-50/70 font-bold text-indigo-950">
+                            <td class="px-5 py-2.5">(=) RESULTADO OPERACIONAL (EBITDA)</td>
+                            <td class="px-5 py-2.5 text-right">R$ {{ dre.resultado_operacional|floatformat:2 }}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-5 py-2 text-slate-600">(+/-) Resultado Financeiro (Juros Recebidos/Descontos - Juros Pagos)</td>
+                            <td class="px-5 py-2 text-right font-semibold">R$ {{ dre.resultado_financeiro|floatformat:2 }}</td>
+                        </tr>
+                        <tr class="{% if dre.lucro_liquido < 0 %}bg-red-100 text-red-900{% else %}bg-emerald-100 text-emerald-950{% endif %} font-black text-sm">
+                            <td class="px-5 py-3">(=) LUCRO LÍQUIDO DO PERÍODO ({{ dre.margem_liquida_perc|floatformat:2 }}%)</td>
+                            <td class="px-5 py-3 text-right">R$ {{ dre.lucro_liquido|floatformat:2 }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-800 mb-1">Evolução dos Últimos 6 Meses</h2>
+                    <p class="text-xs text-slate-400 mb-4">Receita Líquida × Custos/Despesas × Lucro Líquido</p>
+                    <canvas id="chartDre6m" height="240"></canvas>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500">
+                    <i class="fas fa-info-circle text-indigo-500 mr-1"></i>
+                    O CMV utiliza o <strong>Custo Real de Aquisição</strong> (NF + ST/IPI + Frete) de cada produto vendido.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ABA 2: FLUXO DE CAIXA PROJETADO (30 / 60 / 90 DIAS)                   -->
+    <!-- ===================================================================== -->
+    <div x-show="aba === 'fluxo'" x-cloak class="space-y-6">
+
+        <!-- Seletor Horizonte -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs print:hidden">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-slate-700">Horizonte de Projeção:</span>
+                {% for h in "30,60,90"|make_list %}{% endfor %}
+                <a href="?aba=fluxo&horizonte=30&mes={{ mes_ref }}" class="px-3.5 py-1.5 rounded-lg font-bold {% if horizonte == 30 %}bg-[#0f2b48] text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">30 dias</a>
+                <a href="?aba=fluxo&horizonte=60&mes={{ mes_ref }}" class="px-3.5 py-1.5 rounded-lg font-bold {% if horizonte == 60 %}bg-[#0f2b48] text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">60 dias</a>
+                <a href="?aba=fluxo&horizonte=90&mes={{ mes_ref }}" class="px-3.5 py-1.5 rounded-lg font-bold {% if horizonte == 90 %}bg-[#0f2b48] text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">90 dias</a>
+            </div>
+            <div class="text-slate-500">
+                Inclui <strong>Contas a Receber</strong>, <strong>Contas a Pagar</strong> e projeção automática de <strong>Despesas Fixas</strong> futuras.
+            </div>
+        </div>
+
+        <!-- Alerta de Ruptura de Caixa -->
+        {% if fluxo.primeiro_dia_negativo %}
+        <div class="bg-red-50 border border-red-300 rounded-2xl p-4 flex items-center gap-3 text-xs text-red-900">
+            <i class="fas fa-triangle-exclamation text-red-600 text-lg"></i>
+            <div>
+                <strong>Alerta de Caixa Negativo!</strong> Pela projeção atual, o saldo ficará negativo a partir de
+                <strong>{{ fluxo.primeiro_dia_negativo.data|date:"d/m/Y" }}</strong>
+                (R$ {{ fluxo.primeiro_dia_negativo.saldo|floatformat:2 }}), podendo chegar ao mínimo de
+                <strong>R$ {{ fluxo.menor_saldo_projetado|floatformat:2 }}</strong>.
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- KPIs Fluxo -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Saldo Atual em Bancos</div>
+                <div class="text-2xl font-black text-slate-900 mt-1">R$ {{ fluxo.saldo_atual_bancos|floatformat:2 }}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Entradas Previstas ({{ horizonte }}d)</div>
+                <div class="text-2xl font-black text-emerald-700 mt-1">+ R$ {{ fluxo.total_entradas_previstas|floatformat:2 }}</div>
+                {% if fluxo.vencidos_receber > 0 %}
+                <div class="text-[11px] text-amber-600 mt-1">Vencidos a receber: R$ {{ fluxo.vencidos_receber|floatformat:2 }}</div>
+                {% endif %}
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="text-xs font-semibold text-slate-500 uppercase">Saídas Previstas ({{ horizonte }}d)</div>
+                <div class="text-2xl font-black text-red-600 mt-1">- R$ {{ fluxo.total_saidas_previstas|floatformat:2 }}</div>
+                {% if fluxo.vencidos_pagar > 0 %}
+                <div class="text-[11px] text-red-500 mt-1">Vencidos a pagar: R$ {{ fluxo.vencidos_pagar|floatformat:2 }}</div>
+                {% endif %}
+            </div>
+            <div class="rounded-2xl border p-4 shadow-xs {% if fluxo.saldo_final_projetado < 0 %}bg-red-50 border-red-200{% else %}bg-indigo-50 border-indigo-200{% endif %}">
+                <div class="text-xs font-bold uppercase {% if fluxo.saldo_final_projetado < 0 %}text-red-700{% else %}text-indigo-800{% endif %}">Saldo Projetado ({{ horizonte }}d)</div>
+                <div class="text-2xl font-black mt-1 {% if fluxo.saldo_final_projetado < 0 %}text-red-700{% else %}text-indigo-900{% endif %}">
+                    R$ {{ fluxo.saldo_final_projetado|floatformat:2 }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Janelas Rápidas (7 / 15 / 30 / 60 / 90 dias) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200">
+                <h2 class="text-sm font-bold text-slate-800">Resumo por Janela de Liquidez</h2>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead class="bg-slate-50 text-slate-500 uppercase text-[11px]">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Horizonte</th>
+                            <th class="px-4 py-2.5 text-right">Entradas Previstas</th>
+                            <th class="px-4 py-2.5 text-right">Saídas Previstas</th>
+                            <th class="px-4 py-2.5 text-right">Saldo do Período</th>
+                            <th class="px-4 py-2.5 text-right">Saldo Final Projetado</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for j in fluxo.janelas %}
+                        <tr>
+                            <td class="px-4 py-2.5 font-bold text-slate-800">Próximos {{ j.dias }} dias</td>
+                            <td class="px-4 py-2.5 text-right text-emerald-700 font-semibold">+ R$ {{ j.entradas|floatformat:2 }}</td>
+                            <td class="px-4 py-2.5 text-right text-red-600 font-semibold">- R$ {{ j.saidas|floatformat:2 }}</td>
+                            <td class="px-4 py-2.5 text-right font-bold {% if j.resultado < 0 %}text-red-600{% else %}text-slate-800{% endif %}">R$ {{ j.resultado|floatformat:2 }}</td>
+                            <td class="px-4 py-2.5 text-right font-black {% if j.saldo_final < 0 %}text-red-600{% else %}text-indigo-700{% endif %}">R$ {{ j.saldo_final|floatformat:2 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Gráfico Realizado x Previsto + Tabela Cronológica -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <h2 class="text-sm font-bold text-slate-800 mb-3">Curva de Saldo Projetado &amp; Movimentos</h2>
+                <canvas id="chartFluxo" height="230"></canvas>
+            </div>
+
+            <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-3 bg-slate-50 border-b border-slate-200">
+                    <h2 class="text-sm font-bold text-slate-800">Linha do Tempo (Realizado × Previsto)</h2>
+                </div>
+                <div class="max-h-[340px] overflow-y-auto">
+                    <table class="w-full text-xs">
+                        <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] sticky top-0">
+                            <tr>
+                                <th class="px-3 py-2 text-left">Data</th>
+                                <th class="px-3 py-2 text-center">Tipo</th>
+                                <th class="px-3 py-2 text-right">Entradas</th>
+                                <th class="px-3 py-2 text-right">Saídas</th>
+                                <th class="px-3 py-2 text-right">Saldo Proj.</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            {% for item in fluxo.linha_tempo %}
+                            <tr class="{% if item.eh_futuro %}bg-white{% else %}bg-slate-50/60{% endif %}">
+                                <td class="px-3 py-2 font-semibold">{{ item.data|date:"d/m/Y" }}</td>
+                                <td class="px-3 py-2 text-center">
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {% if item.eh_futuro %}bg-indigo-100 text-indigo-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                                        {% if item.eh_futuro %}Previsto{% else %}Realizado{% endif %}
+                                    </span>
+                                </td>
+                                <td class="px-3 py-2 text-right text-emerald-700 font-semibold">
+                                    {% if item.eh_futuro %}R$ {{ item.entrada_prev|floatformat:2 }}{% else %}R$ {{ item.entrada_real|floatformat:2 }}{% endif %}
+                                </td>
+                                <td class="px-3 py-2 text-right text-red-600 font-semibold">
+                                    {% if item.eh_futuro %}R$ {{ item.saida_prev|floatformat:2 }}{% else %}R$ {{ item.saida_real|floatformat:2 }}{% endif %}
+                                </td>
+                                <td class="px-3 py-2 text-right font-black {% if item.saldo_projetado < 0 %}text-red-600{% else %}text-slate-900{% endif %}">
+                                    R$ {{ item.saldo_projetado|floatformat:2 }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof Chart === 'undefined') return;
+
+    const histDre = {{ historico_dre_json|safe }};
+    const elDre = document.getElementById('chartDre6m');
+    if (elDre && histDre.length) {
+        new Chart(elDre, {
+            type: 'bar',
+            data: {
+                labels: histDre.map(x => x.mes),
+                datasets: [
+                    { label: 'Receita Líquida', data: histDre.map(x => x.receita_liquida), backgroundColor: '#2563eb' },
+                    { label: 'Custos + Despesas', data: histDre.map(x => x.custos_despesas), backgroundColor: '#f59e0b' },
+                    { label: 'Lucro Líquido', data: histDre.map(x => x.lucro_liquido), backgroundColor: '#10b981' },
+                ],
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
+        });
+    }
+
+    const fluxoData = {{ fluxo_chart_json|safe }};
+    const elFluxo = document.getElementById('chartFluxo');
+    if (elFluxo && fluxoData.length) {
+        new Chart(elFluxo, {
+            type: 'line',
+            data: {
+                labels: fluxoData.map(x => x.data),
+                datasets: [
+                    { label: 'Saldo Projetado (R$)', data: fluxoData.map(x => x.saldo), borderColor: '#4f46e5', backgroundColor: 'rgba(79,70,229,0.1)', fill: true, tension: 0.25 },
+                    { label: 'Entradas', data: fluxoData.map(x => x.entrada), borderColor: '#10b981', borderDash: [4, 4], fill: false },
+                    { label: 'Saídas', data: fluxoData.map(x => x.saida), borderColor: '#ef4444', borderDash: [4, 4], fill: false },
+                ],
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
+        });
+    }
+});
+</script>
+{% endblock %}

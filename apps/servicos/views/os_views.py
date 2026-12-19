@@ -93,6 +93,26 @@ def _montar_link_whatsapp(ordem) -> str:
     return f'https://wa.me/{fone}?text={texto}' if fone else f'https://wa.me/?text={texto}'
 
 
+def _validar_desconto_os(user, ordem, itens_raw: list):
+    """Valida se o desconto total (itens + geral) respeita o limite do perfil do usuário."""
+    from apps.core.security_audit import validar_desconto_usuario
+    if ordem.esta_faturada:
+        bruto = (ordem.valor_pecas or Decimal('0.00')) + (ordem.valor_servicos or Decimal('0.00'))
+        desc_itens = Decimal('0.00')
+    else:
+        bruto = Decimal('0.00')
+        desc_itens = Decimal('0.00')
+        for row in itens_raw:
+            qtd = max(Decimal('0.0001'), _dec(row.get('quantidade'), '1'))
+            vr_unit = max(Decimal('0.00'), _dec(row.get('vr_unitario'), '0'))
+            vr_desc = max(Decimal('0.00'), _dec(row.get('vr_desconto'), '0'))
+            bruto += qtd * vr_unit
+            desc_itens += vr_desc
+    ok_desc, msg_desc = validar_desconto_usuario(user, bruto, desc_itens + (ordem.desconto_total or Decimal('0.00')))
+    if not ok_desc:
+        raise ValueError(msg_desc)
+
+
 def _salvar_itens_os(ordem, itens_raw: list):
     """Sincroniza os itens enviados pela tela unificada (peças da tabela Produto + serviços livres)."""
     if ordem.esta_faturada:
@@ -301,10 +321,11 @@ def os_create(request):
         ordem = OrdemServico(usuario_criacao=request.user)
         try:
             _, nova_sit = _aplicar_dados_post_os(ordem, request.POST, request.user)
+            itens_raw = json.loads(request.POST.get('itens_json') or '[]')
+            _validar_desconto_os(request.user, ordem, itens_raw)
             ordem.numero = proximo_numero('OS')
             ordem.save()
 
-            itens_raw = json.loads(request.POST.get('itens_json') or '[]')
             _salvar_itens_os(ordem, itens_raw)
 
             ordem.registrar_evento('', nova_sit, 'OS aberta.', request.user)
@@ -331,10 +352,11 @@ def os_update(request, pk):
     if request.method == 'POST':
         try:
             sit_anterior, nova_sit = _aplicar_dados_post_os(ordem, request.POST, request.user)
+            itens_raw = json.loads(request.POST.get('itens_json') or '[]') if not ordem.esta_faturada else []
+            _validar_desconto_os(request.user, ordem, itens_raw)
             ordem.save()
 
             if not ordem.esta_faturada:
-                itens_raw = json.loads(request.POST.get('itens_json') or '[]')
                 _salvar_itens_os(ordem, itens_raw)
 
             if sit_anterior != nova_sit:
@@ -381,6 +403,16 @@ def os_detail(request, pk):
     elif ordem.numero_serie:
         historico_qs = OrdemServico.objects.filter(numero_serie__iexact=ordem.numero_serie).exclude(pk=ordem.pk)
 
+    from django.urls import reverse
+    from apps.core.views_portal import gerar_token_portal
+    portal_url = request.build_absolute_uri(
+        reverse('core:portal_os', args=[gerar_token_portal('os', ordem.pk_chave)])
+    )
+    whatsapp_url = _montar_link_whatsapp(ordem)
+    if portal_url:
+        from urllib.parse import quote
+        whatsapp_url = f"{whatsapp_url}{quote(f'\nAcompanhe sua OS e baixe 2ª via pelo link: {portal_url}')}"
+
     return render(request, 'servicos/os_detail.html', {
         'ordem': ordem,
         'itens': itens,
@@ -395,7 +427,8 @@ def os_detail(request, pk):
         'anexos': ordem.anexos.select_related('usuario'),
         'situacoes': SITUACOES_SIMPLES,
         'tipos_pagamento': tipos_pagamento,
-        'whatsapp_url': _montar_link_whatsapp(ordem),
+        'whatsapp_url': whatsapp_url,
+        'portal_url': portal_url,
         'historico_objeto': historico_qs.select_related('pessoa').order_by('-data_abertura')[:5],
         'pode_editar': ordem.situacao != 'CANCELADA',
         'hoje': timezone.localdate().isoformat(),

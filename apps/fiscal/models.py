@@ -207,6 +207,11 @@ class NFe(models.Model):
         ],
         default=1, verbose_name='Finalidade'
     )
+    chave_nfe_referenciada = models.CharField(
+        max_length=44, blank=True, default='',
+        verbose_name='Chave NF-e Referenciada (NFref)',
+        help_text='Chave de 44 dígitos da NF-e de origem em notas de devolução/ajuste/complementar'
+    )
     consumo_final = models.BooleanField(default=False, verbose_name='Consumo Final')
     presenca_comprador = models.IntegerField(
         choices=[
@@ -875,3 +880,84 @@ class NFSe(models.Model):
     @property
     def xml_oficial(self):
         return self.xml_nfse_autorizada or self.xml_dps_enviado or ''
+
+
+class ControleDistribuicaoDFe(models.Model):
+    """Armazena o último NSU sincronizado na SEFAZ Ambiente Nacional (DistribuicaoDFe)."""
+    empresa = models.OneToOneField(
+        'cadastros.Empresa', on_delete=models.CASCADE,
+        related_name='controle_dfe', verbose_name='Empresa'
+    )
+    ultimo_nsu = models.CharField(max_length=15, default='000000000000000', verbose_name='Último NSU')
+    max_nsu = models.CharField(max_length=15, default='000000000000000', verbose_name='Max NSU')
+    ultima_consulta = models.DateTimeField(null=True, blank=True, verbose_name='Última Consulta')
+    ultimo_cstat = models.CharField(max_length=10, blank=True, default='', verbose_name='Último cStat')
+    ultimo_motivo = models.CharField(max_length=255, blank=True, default='', verbose_name='Último Motivo')
+
+    class Meta:
+        db_table = 'fiscal_controle_dfe'
+        verbose_name = 'Controle Distribuição DF-e'
+
+    def __str__(self):
+        return f'{self.empresa} (NSU {self.ultimo_nsu})'
+
+
+class NFeDestinada(models.Model):
+    """NF-e emitida contra o CNPJ da empresa e capturada via SEFAZ DistribuicaoDFe."""
+    MANIFESTACAO_CHOICES = [
+        ('SEM_MANIFESTACAO', 'Sem Manifestação'),
+        ('CIENCIA', 'Ciência da Operação (210210)'),
+        ('CONFIRMACAO', 'Confirmação da Operação (210200)'),
+        ('DESCONHECIMENTO', 'Desconhecimento da Operação (210220)'),
+        ('NAO_REALIZADA', 'Operação Não Realizada (210240)'),
+    ]
+
+    SITUACAO_NFE_CHOICES = [
+        ('1', 'Autorizada'),
+        ('2', 'Denegada'),
+        ('3', 'Cancelada'),
+    ]
+
+    empresa = models.ForeignKey(
+        'cadastros.Empresa', on_delete=models.CASCADE,
+        related_name='nfes_destinadas', verbose_name='Empresa'
+    )
+    chave_acesso = models.CharField(max_length=44, db_index=True, verbose_name='Chave de Acesso')
+    nsu = models.CharField(max_length=15, blank=True, default='', verbose_name='NSU')
+    schema = models.CharField(max_length=40, blank=True, default='', verbose_name='Schema DF-e')
+
+    cnpj_emitente = models.CharField(max_length=14, blank=True, default='', verbose_name='CNPJ Emitente')
+    nome_emitente = models.CharField(max_length=200, blank=True, default='', verbose_name='Emitente')
+    ie_emitente = models.CharField(max_length=20, blank=True, default='', verbose_name='IE Emitente')
+    numero_nf = models.CharField(max_length=15, blank=True, default='', verbose_name='Número NF')
+    serie = models.CharField(max_length=5, blank=True, default='', verbose_name='Série')
+    data_emissao = models.DateTimeField(null=True, blank=True, verbose_name='Data Emissão')
+    valor_total = models.DecimalField(max_digits=14, decimal_places=2, default=0, verbose_name='Valor Total')
+    situacao_nfe = models.CharField(
+        max_length=2, choices=SITUACAO_NFE_CHOICES, default='1', verbose_name='Situação NF-e'
+    )
+
+    manifestacao = models.CharField(
+        max_length=20, choices=MANIFESTACAO_CHOICES, default='SEM_MANIFESTACAO',
+        verbose_name='Manifestação'
+    )
+    data_manifestacao = models.DateTimeField(null=True, blank=True, verbose_name='Data Manifestação')
+    protocolo_manifestacao = models.CharField(max_length=30, blank=True, default='', verbose_name='Protocolo')
+
+    xml_completo = models.TextField(blank=True, default='', verbose_name='XML Completo (procNFe)')
+    importada = models.BooleanField(default=False, verbose_name='Importada para Compra')
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'fiscal_nfe_destinada'
+        verbose_name = 'NF-e Destinada'
+        verbose_name_plural = 'NF-e Destinadas'
+        ordering = ['-data_emissao', '-criado_em']
+        unique_together = [['empresa', 'chave_acesso']]
+
+    def __str__(self):
+        return f'NF-e {self.numero_nf or self.chave_acesso[:12]} - {self.nome_emitente}'
+
+    @property
+    def tem_xml_completo(self):
+        return bool((self.xml_completo or '').strip())

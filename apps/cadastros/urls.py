@@ -8,7 +8,7 @@ from .views import (
     agencia_views, conta_views, pessoa_views, debug_views, 
     centro_custo_views, plano_contas_views, tipo_pagamento_views, 
     ncm_views, cfop_views, divisao_impostos_views, codigo_barras_views, imagem_produto_views, pdv_views, venda_views,
-    condicional_views, financeiro_views, despesa_fixa_views, bancario_views
+    condicional_views, financeiro_views, despesa_fixa_views, bancario_views, dre_fluxo_views, cobranca_comissoes_views
 )
 from .views.pessoa_views import api_cidade_por_ibge, api_buscar_cidades, api_consultar_cnpj
 from .views.empresa_views import empresa_config
@@ -208,6 +208,14 @@ urlpatterns = [
     path('financeiro/boletos/<int:pk>/consultar/', bancario_views.boleto_consultar, name='boleto_consultar'),
     path('financeiro/boletos/<int:pk>/liquidar/', bancario_views.boleto_liquidar, name='boleto_liquidar'),
     path('financeiro/boletos/<int:pk>/cancelar/', bancario_views.boleto_cancelar, name='boleto_cancelar'),
+    # DRE Gerencial & Fluxo de Caixa Projetado
+    path('financeiro/dre-fluxo/', dre_fluxo_views.dre_fluxo_dashboard, name='dre_fluxo'),
+    path('financeiro/dre-fluxo/exportar-csv/', dre_fluxo_views.dre_exportar_csv, name='dre_exportar_csv'),
+    # Régua de Cobrança & Comissões
+    path('financeiro/regua-cobranca/', cobranca_comissoes_views.regua_cobranca_view, name='regua_cobranca'),
+    path('financeiro/regua-cobranca/<int:pk>/email/', cobranca_comissoes_views.regua_enviar_email_view, name='regua_enviar_email'),
+    path('financeiro/comissoes/', cobranca_comissoes_views.comissoes_view, name='comissoes'),
+    path('financeiro/comissoes/gerar-pagar/', cobranca_comissoes_views.comissao_gerar_pagar_view, name='comissao_gerar_pagar'),
     path('financeiro/contas-pagar/novo/', financeiro_views.titulo_novo_view, {'tipo': 'P'}, name='contas_pagar_novo'),
     path('financeiro/contas-receber/', financeiro_views.listar_titulos, {'tipo': 'R'}, name='contas_receber'),
     path('financeiro/contas-receber/novo/', financeiro_views.titulo_novo_view, {'tipo': 'R'}, name='contas_receber_novo'),

@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Inventário / Balanço de Estoque - {{ brand_name }}{% endblock %}
+{% block page_title %}Inventário / Balanço de Estoque{% endblock %}
+
+{% block content %}
+<div class="p-4 lg:p-6 max-w-6xl mx-auto space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Inventário & Balanço de Estoque</h1>
+            <p class="text-sm text-slate-500">Contagem de prateleira com leitor de código de barras e ajuste automático de sobras/faltas</p>
+        </div>
+        <a href="{% url 'estoque:curva_abc' %}" class="px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-chart-pie mr-1.5"></i>Curva ABC & Compras
+        </a>
+    </div>
+
+    <!-- Abrir Novo Inventário -->
+    <form method="post" action="{% url 'estoque:inventario_create' %}" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        {% csrf_token %}
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Local de Estoque</label>
+            <select name="local_id" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+                {% for loc in locais %}
+                <option value="{{ loc.pk }}">{{ loc.local }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Produtos Iniciais</label>
+            <select name="escopo" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+                <option value="COM_SALDO">Somente com saldo em estoque</option>
+                <option value="TODOS">Todos os produtos ativos</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Observação</label>
+            <input type="text" name="observacao" placeholder="Ex.: Balanço Mensal Prateleira A"
+                   class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+        </div>
+        <div>
+            <button type="submit" class="w-full px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-bold shadow-sm">
+                <i class="fas fa-plus mr-1.5"></i>Iniciar Inventário
+            </button>
+        </div>
+    </form>
+
+    <!-- Lista de Inventários -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <table class="w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                <tr>
+                    <th class="px-4 py-3 text-left">Código</th>
+                    <th class="px-4 py-3 text-left">Local</th>
+                    <th class="px-4 py-3 text-left">Observação</th>
+                    <th class="px-4 py-3 text-center">Status</th>
+                    <th class="px-4 py-3 text-left">Data</th>
+                    <th class="px-4 py-3 text-right">Ação</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for inv in inventarios %}
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-bold text-slate-900">{{ inv.codigo }}</td>
+                    <td class="px-4 py-3">{{ inv.local.local }}</td>
+                    <td class="px-4 py-3 text-slate-500">{{ inv.observacao|default:"—" }}</td>
+                    <td class="px-4 py-3 text-center">
+                        {% if inv.status == 'CONCLUIDO' %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Concluído</span>
+                        {% elif inv.status == 'CANCELADO' %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Cancelado</span>
+                        {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">Em Contagem</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-500">{{ inv.criado_em|date:"d/m/Y H:i" }}</td>
+                    <td class="px-4 py-3 text-right">
+                        <a href="{% url 'estoque:inventario_detail' inv.pk %}" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold">
+                            {% if inv.status == 'ABERTO' %}Contar{% else %}Visualizar{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="px-4 py-10 text-center text-slate-400">Nenhum inventário registrado ainda.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

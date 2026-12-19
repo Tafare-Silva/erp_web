@@ -44,6 +44,7 @@ for marker in "$CLIENTS_DIR"/*/.erp_managed; do
     '${VENV_DIR}/bin/python' manage.py seed_tabelas_fiscais || true
     '${VENV_DIR}/bin/python' manage.py seed_reforma_tributaria || true
     '${VENV_DIR}/bin/python' manage.py seed_servicos_fiscais || true
+    '${VENV_DIR}/bin/python' manage.py seed_perfis_padrao || true
   "
   systemctl restart "${slug}.service" || echo "AVISO: falha ao reiniciar ${slug}.service"
 done

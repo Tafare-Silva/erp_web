@@ -1,0 +1,265 @@
+{% extends 'base.html' %}
+{% block title %}Usuários e Perfis de Acesso{% endblock %}
+{% block page_title %}Configurações — Usuários &amp; Perfis de Acesso{% endblock %}
+
+{% block content %}
+<div x-data="segurancaApp()" class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Usuários &amp; Perfis de Acesso</h1>
+            <p class="text-sm text-slate-500">Controle o que cada função pode acessar, oculte custos/lucro de vendedores e defina limite máximo de desconto.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'core:auditoria_list' %}" class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold rounded-xl">
+                <i class="fas fa-shield-halved mr-1.5"></i>Log de Auditoria
+            </a>
+            <button type="button" @click="abrirModalPerfil()" class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl">
+                <i class="fas fa-user-shield mr-1.5"></i>Novo Perfil
+            </button>
+            <button type="button" @click="abrirModalUsuario()" class="px-4 py-2 bg-[#0f2b48] hover:bg-[#153a61] text-white text-xs font-bold rounded-xl shadow-sm">
+                <i class="fas fa-user-plus mr-1.5"></i>Novo Usuário
+            </button>
+        </div>
+    </div>
+
+    <!-- Tabela de Usuários -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+            <h2 class="text-sm font-bold text-slate-800">Usuários do ERP ({{ usuarios|length }})</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px]">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Login / Nome</th>
+                        <th class="px-4 py-3 text-left">E-mail</th>
+                        <th class="px-4 py-3 text-left">Perfil de Acesso</th>
+                        <th class="px-4 py-3 text-center">Desconto Máx.</th>
+                        <th class="px-4 py-3 text-center">Status</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for u in usuarios %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="px-4 py-3">
+                            <div class="font-bold text-slate-900">{{ u.username }}</div>
+                            {% if u.first_name %}<div class="text-[11px] text-slate-500">{{ u.first_name }}</div>{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-slate-600">{{ u.email|default:"—" }}</td>
+                        <td class="px-4 py-3">
+                            {% if u.is_superuser %}
+                                <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[11px]">Superusuário (Total)</span>
+                            {% elif u.perfil_acesso_rel %}
+                                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold text-[11px]">{{ u.perfil_acesso_rel.perfil.nome }}</span>
+                            {% else %}
+                                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">Sem restrição (Total)</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-center font-bold">
+                            {% if u.perfil_acesso_rel %}{{ u.perfil_acesso_rel.perfil.desconto_maximo_percentual|floatformat:0 }}%{% else %}100%{% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {% if u.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-red-100 text-red-700{% endif %}">
+                                {% if u.is_active %}Ativo{% else %}Inativo{% endif %}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            <button type="button"
+                                    @click='editarUsuario({
+                                        pk: {{ u.pk }},
+                                        username: "{{ u.username|escapejs }}",
+                                        first_name: "{{ u.first_name|escapejs }}",
+                                        email: "{{ u.email|escapejs }}",
+                                        perfil_id: "{% if u.perfil_acesso_rel %}{{ u.perfil_acesso_rel.perfil_id }}{% endif %}",
+                                        ativo: {{ u.is_active|yesno:"true,false" }}
+                                    })'
+                                    class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+                                <i class="fas fa-pen mr-1"></i>Editar
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Perfis de Acesso -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+            <h2 class="text-sm font-bold text-slate-800">Perfis de Acesso Configurados ({{ perfis|length }})</h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-5">
+            {% for p in perfis %}
+            <div class="border border-slate-200 rounded-xl p-4 space-y-2.5 bg-slate-50/40">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-sm">{{ p.nome }}</h3>
+                        <p class="text-[11px] text-slate-500">{{ p.descricao }}</p>
+                    </div>
+                    <button type="button"
+                            @click='editarPerfil({
+                                pk: {{ p.pk }},
+                                nome: "{{ p.nome|escapejs }}",
+                                descricao: "{{ p.descricao|escapejs }}",
+                                pode_comercial: {{ p.pode_comercial|yesno:"true,false" }},
+                                pode_os: {{ p.pode_os|yesno:"true,false" }},
+                                pode_produtos_ver: {{ p.pode_produtos_ver|yesno:"true,false" }},
+                                pode_produtos_editar: {{ p.pode_produtos_editar|yesno:"true,false" }},
+                                pode_ver_custo_lucro: {{ p.pode_ver_custo_lucro|yesno:"true,false" }},
+                                pode_estoque: {{ p.pode_estoque|yesno:"true,false" }},
+                                pode_compras: {{ p.pode_compras|yesno:"true,false" }},
+                                pode_financeiro: {{ p.pode_financeiro|yesno:"true,false" }},
+                                pode_fiscal: {{ p.pode_fiscal|yesno:"true,false" }},
+                                pode_relatorios: {{ p.pode_relatorios|yesno:"true,false" }},
+                                pode_config_usuarios: {{ p.pode_config_usuarios|yesno:"true,false" }},
+                                pode_cancelar_excluir: {{ p.pode_cancelar_excluir|yesno:"true,false" }},
+                                desconto_maximo_percentual: "{{ p.desconto_maximo_percentual|stringformat:"0.2f" }}"
+                            })'
+                            class="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100">
+                        <i class="fas fa-sliders"></i>
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-1 text-[10px] font-bold">
+                    {% if p.pode_comercial %}<span class="px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded">Comercial</span>{% endif %}
+                    {% if p.pode_os %}<span class="px-1.5 py-0.5 bg-indigo-100 text-indigo-800 rounded">OS</span>{% endif %}
+                    {% if p.pode_financeiro %}<span class="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded">Financeiro</span>{% endif %}
+                    {% if p.pode_fiscal %}<span class="px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded">Fiscal</span>{% endif %}
+                    {% if p.pode_ver_custo_lucro %}<span class="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded">Vê Custo/Lucro</span>{% endif %}
+                    <span class="px-1.5 py-0.5 bg-slate-200 text-slate-800 rounded">Desc. Máx: {{ p.desconto_maximo_percentual|floatformat:0 }}%</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Modal Usuário -->
+    <div x-show="modalUser" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+        <div @click.away="modalUser = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 bg-[#0f2b48] text-white flex items-center justify-between">
+                <h3 class="text-sm font-bold" x-text="usr.pk ? 'Editar Usuário' : 'Novo Usuário'"></h3>
+                <button type="button" @click="modalUser = false"><i class="fas fa-times"></i></button>
+            </div>
+            <form method="post" action="{% url 'core:usuario_salvar' %}" class="p-5 space-y-3 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="pk" :value="usr.pk">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Login (usuário) *</label>
+                        <input type="text" name="username" x-model="usr.username" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Nome Completo</label>
+                        <input type="text" name="first_name" x-model="usr.first_name" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">E-mail</label>
+                    <input type="email" name="email" x-model="usr.email" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Perfil de Acesso</label>
+                    <select name="perfil_id" x-model="usr.perfil_id" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-semibold">
+                        <option value="">Sem restrição (Acesso Total)</option>
+                        {% for p in perfis %}
+                        <option value="{{ p.pk }}">{{ p.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Senha <span x-show="usr.pk" class="text-slate-400 font-normal">(deixe em branco para manter)</span></label>
+                    <input type="password" name="password" :required="!usr.pk" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                </div>
+                <label class="flex items-center gap-2 font-semibold text-slate-700">
+                    <input type="checkbox" name="ativo" x-model="usr.ativo" class="rounded"> Usuário Ativo
+                </label>
+                <div class="flex justify-end gap-2 pt-2 border-t">
+                    <button type="button" @click="modalUser = false" class="px-4 py-2 border rounded-lg font-semibold">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-[#0f2b48] text-white rounded-lg font-bold">Salvar Usuário</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Perfil -->
+    <div x-show="modalPerf" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
+        <div @click.away="modalPerf = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden my-6">
+            <div class="px-5 py-3.5 bg-[#0f2b48] text-white flex items-center justify-between">
+                <h3 class="text-sm font-bold" x-text="perf.pk ? 'Editar Perfil de Acesso' : 'Novo Perfil de Acesso'"></h3>
+                <button type="button" @click="modalPerf = false"><i class="fas fa-times"></i></button>
+            </div>
+            <form method="post" action="{% url 'core:perfil_salvar' %}" class="p-5 space-y-4 text-xs">
+                {% csrf_token %}
+                <input type="hidden" name="pk" :value="perf.pk">
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-5">
+                        <label class="block font-semibold text-slate-700 mb-1">Nome do Perfil *</label>
+                        <input type="text" name="nome" x-model="perf.nome" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold">
+                    </div>
+                    <div class="col-span-4">
+                        <label class="block font-semibold text-slate-700 mb-1">Descrição</label>
+                        <input type="text" name="descricao" x-model="perf.descricao" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                    </div>
+                    <div class="col-span-3">
+                        <label class="block font-semibold text-slate-700 mb-1">Desc. Máximo (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" name="desconto_maximo_percentual" x-model="perf.desconto_maximo_percentual"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg font-bold text-right">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_comercial" x-model="perf.pode_comercial" class="rounded"> Comercial (PDV, Orçamentos, Pedidos)</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_os" x-model="perf.pode_os" class="rounded"> Ordens de Serviço</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_produtos_ver" x-model="perf.pode_produtos_ver" class="rounded"> Ver Produtos e Clientes</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_produtos_editar" x-model="perf.pode_produtos_editar" class="rounded"> Editar Produtos e Clientes</label>
+                    <label class="flex items-center gap-2 font-bold text-amber-800"><input type="checkbox" name="pode_ver_custo_lucro" x-model="perf.pode_ver_custo_lucro" class="rounded"> Ver Custo Real, Margem e Lucro</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_estoque" x-model="perf.pode_estoque" class="rounded"> Estoque</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_compras" x-model="perf.pode_compras" class="rounded"> Compras (Entrada XML)</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_financeiro" x-model="perf.pode_financeiro" class="rounded"> Financeiro (Contas, Bancos, DRE)</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_fiscal" x-model="perf.pode_fiscal" class="rounded"> Fiscal (NF-e, NFC-e, NFS-e)</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_relatorios" x-model="perf.pode_relatorios" class="rounded"> Relatórios</label>
+                    <label class="flex items-center gap-2"><input type="checkbox" name="pode_cancelar_excluir" x-model="perf.pode_cancelar_excluir" class="rounded"> Cancelar / Estornar / Excluir</label>
+                    <label class="flex items-center gap-2 font-bold text-indigo-800"><input type="checkbox" name="pode_config_usuarios" x-model="perf.pode_config_usuarios" class="rounded"> Configurações, Usuários e Auditoria</label>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t">
+                    <button type="button" @click="modalPerf = false" class="px-4 py-2 border rounded-lg font-semibold">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-[#0f2b48] text-white rounded-lg font-bold">Salvar Perfil</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function segurancaApp() {
+    return {
+        modalUser: false,
+        modalPerf: false,
+        usr: { pk: '', username: '', first_name: '', email: '', perfil_id: '', ativo: true },
+        perf: {
+            pk: '', nome: '', descricao: '', desconto_maximo_percentual: '10.00',
+            pode_comercial: true, pode_os: true, pode_produtos_ver: true, pode_produtos_editar: false,
+            pode_ver_custo_lucro: false, pode_estoque: true, pode_compras: false, pode_financeiro: false,
+            pode_fiscal: false, pode_relatorios: false, pode_config_usuarios: false, pode_cancelar_excluir: false,
+        },
+        abrirModalUsuario() {
+            this.usr = { pk: '', username: '', first_name: '', email: '', perfil_id: '', ativo: true };
+            this.modalUser = true;
+        },
+        editarUsuario(u) { this.usr = { ...u }; this.modalUser = true; },
+        abrirModalPerfil() {
+            this.perf = {
+                pk: '', nome: '', descricao: '', desconto_maximo_percentual: '10.00',
+                pode_comercial: true, pode_os: true, pode_produtos_ver: true, pode_produtos_editar: false,
+                pode_ver_custo_lucro: false, pode_estoque: true, pode_compras: false, pode_financeiro: false,
+                pode_fiscal: false, pode_relatorios: false, pode_config_usuarios: false, pode_cancelar_excluir: false,
+            };
+            this.modalPerf = true;
+        },
+        editarPerfil(p) { this.perf = { ...p }; this.modalPerf = true; },
+    };
+}
+</script>
+{% endblock %}

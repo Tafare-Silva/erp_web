@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views, views_inteligencia
 
 app_name = 'estoque'
 
@@ -21,6 +21,17 @@ urlpatterns = [
     path('transferencia/', views.transferencia_view, name='transferencia'),
     path('historico/', views.historico_view, name='historico'),
     path('produto/<int:produto_id>/', views.estoque_produto_view, name='estoque_produto'),
+
+    # Curva ABC & Sugestão de Compras
+    path('curva-abc/', views_inteligencia.curva_abc_view, name='curva_abc'),
+    path('curva-abc/csv/', views_inteligencia.curva_abc_csv_view, name='curva_abc_csv'),
+
+    # Inventário / Balanço de Estoque
+    path('inventarios/', views_inteligencia.inventario_list_view, name='inventario_list'),
+    path('inventarios/novo/', views_inteligencia.inventario_create_view, name='inventario_create'),
+    path('inventarios/<int:pk>/', views_inteligencia.inventario_detail_view, name='inventario_detail'),
+    path('inventarios/<int:pk>/contar/', views_inteligencia.inventario_contar_api, name='inventario_contar_api'),
+    path('inventarios/<int:pk>/concluir/', views_inteligencia.inventario_concluir_view, name='inventario_concluir'),
 
     # API
     path('api/buscar-produto/', views.api_buscar_produto, name='api_buscar_produto'),

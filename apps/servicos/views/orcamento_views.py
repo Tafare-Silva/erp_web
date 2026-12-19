@@ -83,6 +83,25 @@ def orcamento_detail(request, pk):
         pk=pk,
     )
     pedido = getattr(orcamento, 'pedido', None)
+    from urllib.parse import quote
+    from django.urls import reverse
+    from apps.core.views_portal import gerar_token_portal
+
+    portal_url = request.build_absolute_uri(
+        reverse('core:portal_orcamento', args=[gerar_token_portal('orcamento', orcamento.pk_chave)])
+    )
+    tel_cli = ''
+    if orcamento.pessoa:
+        tel_raw = orcamento.pessoa.celular_principal or orcamento.pessoa.telefone_fixo or ''
+        tel_cli = ''.join(c for c in tel_raw if c.isdigit())
+        if tel_cli and not tel_cli.startswith('55'):
+            tel_cli = f'55{tel_cli}'
+    msg_wa = quote(
+        f'Olá! Segue o link do seu Orçamento {orcamento.numero} '
+        f'(R$ {orcamento.valor_total:.2f}) para visualização e aprovação em 1 clique:\n{portal_url}'
+    )
+    portal_whatsapp_url = f'https://wa.me/{tel_cli}?text={msg_wa}' if tel_cli else f'https://wa.me/?text={msg_wa}'
+
     return render(request, 'servicos/orcamento_detail.html', {
         'orcamento': orcamento,
         'itens': orcamento.itens.select_related('produto', 'variacao'),
@@ -90,6 +109,8 @@ def orcamento_detail(request, pk):
         'form_item': OrcamentoItemForm(),
         'pode_editar': orcamento.situacao != 'CONVERTIDO',
         'situacoes': Orcamento.SITUACAO_CHOICES,
+        'portal_url': portal_url,
+        'portal_whatsapp_url': portal_whatsapp_url,
     })
 
 
@@ -334,6 +355,21 @@ def _salvar_pedido_detalhado(request, pedido=None):
     desconto_geral = max(Decimal('0.00'), _dec_pedido(post.get('desconto_total'), '0'))
     acrescimo_geral = max(Decimal('0.00'), _dec_pedido(post.get('acrescimo_total'), '0'))
     frete = max(Decimal('0.00'), _dec_pedido(post.get('frete'), '0'))
+
+    subtotal_bruto = Decimal('0.00')
+    desconto_itens = Decimal('0.00')
+    for row in itens_validos:
+        prod_tmp = Produto.objects.filter(pk_chave=row['produto_id']).only('preco_venda').first()
+        qtd_tmp = abs(_dec_pedido(row.get('quantidade'), '1'))
+        v_unit_tmp = max(Decimal('0.00'), _dec_pedido(row.get('vr_unitario'), str(prod_tmp.preco_venda if prod_tmp else 0)))
+        v_desc_tmp = max(Decimal('0.00'), _dec_pedido(row.get('vr_desconto'), '0'))
+        subtotal_bruto += qtd_tmp * v_unit_tmp
+        desconto_itens += v_desc_tmp
+
+    from apps.core.security_audit import validar_desconto_usuario
+    ok_desc, msg_desc = validar_desconto_usuario(request.user, subtotal_bruto, desconto_itens + desconto_geral)
+    if not ok_desc:
+        raise ValueError(msg_desc)
     modalidade_frete = int(post.get('modalidade_frete') or 9)
     condicao = post.get('condicao_pagamento') or 'AV'
     parcelas = max(1, int(post.get('parcelas') or 1))

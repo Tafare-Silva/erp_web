@@ -79,20 +79,123 @@
         </div>
     </div>
 
+    <!-- Painel Executivo: Bancos, Vencimentos Hoje, OS/Orçamentos e Alertas de Estoque -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+        {% if permissoes_usuario.pode_financeiro %}
+        <!-- Saldo Consolidado nos Bancos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Saldo Bancos</span>
+                <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="text-[11px] font-semibold text-brand-700 hover:underline">Conciliar →</a>
+            </div>
+            <p class="text-xl font-extrabold {% if saldo_bancos_total < 0 %}text-red-600{% else %}text-emerald-700{% endif %}">
+                R$ {{ saldo_bancos_total|floatformat:2 }}
+            </p>
+            <div class="mt-2 space-y-1">
+                {% for cb in contas_bancarias|slice:":3" %}
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span class="truncate pr-2">{{ cb.nome_conta }}</span>
+                    <span class="font-semibold text-slate-700">R$ {{ cb.saldo_atual|floatformat:2 }}</span>
+                </div>
+                {% empty %}
+                <p class="text-[11px] text-slate-400">Nenhuma conta bancária ativa</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Vencimentos Hoje -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Vencendo Hoje</span>
+                <a href="{% url 'cadastros:dre_fluxo' %}" class="text-[11px] font-semibold text-brand-700 hover:underline">DRE & Fluxo →</a>
+            </div>
+            <div class="space-y-2 mt-1">
+                <div class="flex items-center justify-between p-2 rounded-lg bg-emerald-50 border border-emerald-100">
+                    <span class="text-xs font-semibold text-emerald-800">A Receber ({{ receber_hoje_qtd }})</span>
+                    <span class="text-sm font-extrabold text-emerald-700">R$ {{ receber_hoje_valor|floatformat:2 }}</span>
+                </div>
+                <div class="flex items-center justify-between p-2 rounded-lg bg-red-50 border border-red-100">
+                    <span class="text-xs font-semibold text-red-800">A Pagar ({{ pagar_hoje_qtd }})</span>
+                    <span class="text-sm font-extrabold text-red-600">R$ {{ pagar_hoje_valor|floatformat:2 }}</span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- OS & Orçamentos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Serviços & Comercial</span>
+                <a href="{% url 'servicos:os_list' %}" class="text-[11px] font-semibold text-brand-700 hover:underline">Ver OS →</a>
+            </div>
+            <div class="space-y-2 mt-1">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-600">OS em aberto</span>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold">{{ os_abertas_qtd }}</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-600">Aguardando aprovação</span>
+                    <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">{{ os_aguardando_aprovacao_qtd }}</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-600">Orçamentos pendentes</span>
+                    <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">{{ orcamentos_abertos_qtd }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alertas de Estoque Baixo -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Alerta Estoque Mínimo</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {% if alertas_estoque %}bg-red-100 text-red-700{% else %}bg-emerald-100 text-emerald-700{% endif %}">
+                    {{ alertas_estoque|length }}
+                </span>
+            </div>
+            <div class="space-y-1.5 max-h-24 overflow-y-auto">
+                {% for al in alertas_estoque %}
+                <div class="flex items-center justify-between text-[11px]">
+                    <a href="{% url 'cadastros:produto_update' al.pk %}" class="truncate pr-2 text-slate-700 hover:text-brand-700 font-medium">{{ al.nome }}</a>
+                    <span class="font-bold text-red-600 shrink-0">{{ al.estoque_atual|floatformat:0 }} / {{ al.estoque_minimo|floatformat:0 }}</span>
+                </div>
+                {% empty %}
+                <p class="text-xs text-emerald-600 font-medium mt-2"><i class="fas fa-check-circle mr-1"></i>Nenhum produto abaixo do mínimo.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
     <!-- Gráfico + Ações Rápidas -->
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 mb-5">
-        <!-- Vendas nos últimos 14 dias -->
-        <div class="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-                <div>
-                    <h2 class="font-bold text-slate-800 text-sm">Vendas nos últimos 14 dias</h2>
-                    <p class="text-[11px] text-slate-400">Total do período: R$ {{ total_vendas_mes|floatformat:2 }}</p>
+        <!-- Vendas nos últimos 14 dias + Comparativo 6 meses -->
+        <div class="xl:col-span-2 space-y-3">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-sm">Vendas nos últimos 14 dias</h2>
+                        <p class="text-[11px] text-slate-400">Total do período: R$ {{ total_vendas_mes|floatformat:2 }}</p>
+                    </div>
+                    <a href="{% url 'cadastros:venda_list' %}" class="text-xs font-medium text-brand-700 hover:underline">Ver vendas →</a>
                 </div>
-                <a href="{% url 'cadastros:venda_list' %}" class="text-xs font-medium text-brand-700 hover:underline">Ver vendas →</a>
+                <div class="h-48">
+                    <canvas id="graficoVendas"></canvas>
+                </div>
             </div>
-            <div class="h-56">
-                <canvas id="graficoVendas"></canvas>
+
+            {% if permissoes_usuario.pode_financeiro %}
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-sm">Comparativo Mensal (6 meses): Receitas × Despesas</h2>
+                        <p class="text-[11px] text-slate-400">Vendas realizadas vs Títulos a pagar</p>
+                    </div>
+                    <a href="{% url 'cadastros:dre_fluxo' %}" class="text-xs font-medium text-brand-700 hover:underline">Abrir DRE →</a>
+                </div>
+                <div class="h-44">
+                    <canvas id="graficoMensal"></canvas>
+                </div>
             </div>
+            {% endif %}
         </div>
 
         <!-- Ações rápidas -->
@@ -243,6 +346,44 @@
                             callback: (v) => 'R$ ' + v
                         }
                     }
+                }
+            }
+        });
+    }
+
+    const dadosMensal = {{ chart_mensal|safe }};
+    const ctxMensal = document.getElementById('graficoMensal');
+    if (ctxMensal && window.Chart) {
+        new Chart(ctxMensal, {
+            type: 'bar',
+            data: {
+                labels: dadosMensal.labels,
+                datasets: [
+                    {
+                        label: 'Receitas (Vendas)',
+                        data: dadosMensal.receitas,
+                        backgroundColor: '#10B981',
+                        borderRadius: 4,
+                        maxBarThickness: 22,
+                    },
+                    {
+                        label: 'Despesas (Contas)',
+                        data: dadosMensal.despesas,
+                        backgroundColor: '#EF4444',
+                        borderRadius: 4,
+                        maxBarThickness: 22,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: '#94A3B8', font: { size: 10 } } },
+                    y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { color: '#94A3B8', font: { size: 10 }, callback: (v) => 'R$ ' + v } }
                 }
             }
         });

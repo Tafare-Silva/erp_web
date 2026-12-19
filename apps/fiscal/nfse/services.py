@@ -323,3 +323,80 @@ class NFSeService:
             email.attach(f'NFSe-{num}.xml', xml_str.encode('utf-8'), 'application/xml')
         email.send(fail_silently=False)
         return True
+
+    @staticmethod
+    @transaction.atomic
+    def importar_xml_nfse_autorizada(nfse_id: int, xml_bytes: bytes) -> NFSe:
+        """
+        Modo MEI / Emissão Assistida (Portal gov.br):
+        Importa o XML oficial da NFS-e baixado no Portal Nacional (nfse.gov.br/EmissorNacional),
+        extrai número, chave de acesso e marca a NFS-e como AUTORIZADO.
+        """
+        nfse = NFSe.objects.get(pk=nfse_id)
+        if not xml_bytes:
+            raise ValueError('Selecione o arquivo XML da NFS-e.')
+
+        try:
+            root = etree.fromstring(xml_bytes)
+        except etree.XMLSyntaxError as exc:
+            raise ValueError(f'Arquivo XML inválido: {exc}')
+
+        # Busca ignorando namespace para compatibilidade com variações do Portal Nacional
+        inf = root.find('.//{*}infNFSe')
+        if inf is None and root.tag.endswith('infNFSe'):
+            inf = root
+        if inf is None:
+            raise ValueError('O XML enviado não parece ser uma NFS-e Nacional (tag <infNFSe> não encontrada).')
+
+        chave = (inf.get('Id') or '').replace('NFS', '').strip()
+        numero = (inf.findtext('{*}nNFSe') or '').strip()
+        cod_ver = (inf.findtext('{*}cVerif') or '').strip()
+
+        if not numero and not chave:
+            raise ValueError('Não foi possível identificar o número ou a chave de acesso no XML.')
+
+        nfse.xml_nfse_autorizada = xml_bytes.decode('utf-8', errors='replace')
+        nfse.chave_acesso = chave[:60] or nfse.chave_acesso
+        nfse.numero_nfse = numero[:30] or nfse.numero_nfse
+        if cod_ver:
+            nfse.codigo_verificacao = cod_ver[:60]
+        nfse.status = 'AUTORIZADO'
+        nfse.data_autorizacao = timezone.now()
+        nfse.codigo_erro = ''
+        nfse.mensagem_retorno = 'NFS-e importada do Portal Nacional (Modo MEI / gov.br).'
+        nfse.save(update_fields=[
+            'xml_nfse_autorizada', 'chave_acesso', 'numero_nfse', 'codigo_verificacao',
+            'status', 'data_autorizacao', 'codigo_erro', 'mensagem_retorno',
+        ])
+        return nfse
+
+    @staticmethod
+    @transaction.atomic
+    def confirmar_emissao_manual_mei(
+        nfse_id: int, numero_nfse: str, chave_acesso: str = '', codigo_verificacao: str = ''
+    ) -> NFSe:
+        """
+        Modo MEI / Emissão Assistida: confirma manualmente uma NFS-e emitida no Portal gov.br
+        informando o número e opcionalmente a chave de acesso de 50 caracteres.
+        """
+        nfse = NFSe.objects.get(pk=nfse_id)
+        num = (numero_nfse or '').strip()[:30]
+        chave = (chave_acesso or '').strip()[:60]
+        if not num and not chave:
+            raise ValueError('Informe ao menos o Número da NFS-e ou a Chave de Acesso.')
+
+        if num:
+            nfse.numero_nfse = num
+        if chave:
+            nfse.chave_acesso = chave
+        if codigo_verificacao:
+            nfse.codigo_verificacao = codigo_verificacao.strip()[:60]
+        nfse.status = 'AUTORIZADO'
+        nfse.data_autorizacao = nfse.data_autorizacao or timezone.now()
+        nfse.codigo_erro = ''
+        nfse.mensagem_retorno = 'NFS-e confirmada manualmente (Modo MEI / Portal gov.br).'
+        nfse.save(update_fields=[
+            'numero_nfse', 'chave_acesso', 'codigo_verificacao',
+            'status', 'data_autorizacao', 'codigo_erro', 'mensagem_retorno',
+        ])
+        return nfse

@@ -54,6 +54,12 @@
                 <i class="fab fa-whatsapp mr-1"></i>WhatsApp
             </a>
 
+            <a href="{{ portal_url }}" target="_blank" rel="noopener"
+               class="px-3.5 py-2 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
+               title="Abrir Portal do Cliente (sem senha)">
+                <i class="fas fa-external-link-alt mr-1"></i>Portal Cliente
+            </a>
+
             <a href="{% url 'servicos:os_print' ordem.pk_chave 'os' %}" target="_blank"
                class="px-3.5 py-2 text-xs font-semibold border rounded-lg text-gray-700 hover:bg-gray-50">
                 <i class="fas fa-print mr-1"></i>Imprimir OS

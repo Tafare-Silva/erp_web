@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}Comissões - {{ brand_name }}{% endblock %}
+{% block page_title %}Comissões de Vendedores e Técnicos{% endblock %}
+
+{% block content %}
+<div class="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Comissões de Vendedores e Técnicos</h1>
+            <p class="text-sm text-slate-500">Apuração automática por Vendas e Ordens de Serviço concluídas com fechamento no Contas a Pagar</p>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 px-4 py-2 rounded-xl text-right">
+            <span class="block text-[11px] font-bold uppercase text-blue-700">Total Comissões no Período</span>
+            <span class="text-lg font-extrabold text-blue-900">R$ {{ total_geral_comissoes|floatformat:2 }}</span>
+        </div>
+    </div>
+
+    <form method="get" class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Data Inicial</label>
+            <input type="date" name="data_ini" value="{{ data_ini|date:'Y-m-d' }}" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Data Final</label>
+            <input type="date" name="data_fim" value="{{ data_fim|date:'Y-m-d' }}" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">% Comissão Vendas</label>
+            <input type="number" step="0.1" min="0" max="100" name="perc_venda" value="{{ perc_venda|stringformat:'f' }}" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">% Comissão Serviços (OS)</label>
+            <input type="number" step="0.1" min="0" max="100" name="perc_servico" value="{{ perc_servico|stringformat:'f' }}" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+        </div>
+        <div>
+            <button type="submit" class="w-full px-4 py-2 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-bold">
+                <i class="fas fa-calculator mr-1.5"></i>Apurar
+            </button>
+        </div>
+    </form>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Colaborador</th>
+                        <th class="px-4 py-3 text-right">Vendas</th>
+                        <th class="px-4 py-3 text-right">Com. Vendas ({{ perc_venda }}%)</th>
+                        <th class="px-4 py-3 text-right">Serviços OS</th>
+                        <th class="px-4 py-3 text-right">Com. Serviços ({{ perc_servico }}%)</th>
+                        <th class="px-4 py-3 text-right">Total Comissão</th>
+                        <th class="px-4 py-3 text-right">Fechamento</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in linhas %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3 font-bold text-slate-800">{{ row.pessoa.nome }}</td>
+                        <td class="px-4 py-3 text-right text-xs">R$ {{ row.total_vendas|floatformat:2 }} ({{ row.qtd_vendas }})</td>
+                        <td class="px-4 py-3 text-right text-slate-700">R$ {{ row.comissao_vendas|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right text-xs">R$ {{ row.total_servicos|floatformat:2 }} ({{ row.qtd_os }})</td>
+                        <td class="px-4 py-3 text-right text-slate-700">R$ {{ row.comissao_servicos|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right font-extrabold text-emerald-700">R$ {{ row.total_comissao|floatformat:2 }}</td>
+                        <td class="px-4 py-3 text-right">
+                            {% if row.ja_lancado %}
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Lançado ({{ row.doc_ref }})</span>
+                            {% elif row.total_comissao > 0 %}
+                                <form method="post" action="{% url 'cadastros:comissao_gerar_pagar' %}" class="inline-flex items-center gap-1.5">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="pessoa_id" value="{{ row.pessoa.pk }}">
+                                    <input type="hidden" name="valor" value="{{ row.total_comissao|stringformat:'f' }}">
+                                    <input type="hidden" name="doc_ref" value="{{ row.doc_ref }}">
+                                    <input type="date" name="data_vencimento" value="{{ data_fim|date:'Y-m-d' }}" class="px-2 py-1 text-xs border border-slate-300 rounded">
+                                    <button type="submit" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold">
+                                        Gerar Contas a Pagar
+                                    </button>
+                                </form>
+                            {% else %}
+                                <span class="text-xs text-slate-400">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-4 py-10 text-center text-slate-400">Nenhuma venda ou OS concluída encontrada no período.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

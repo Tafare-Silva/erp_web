@@ -307,3 +307,54 @@ class NFSeTestCase(TestCase):
         # Agora OS detail exibe card da NFS-e gerada
         resp_os2 = self.client.get(reverse('servicos:os_detail', args=[self.os.pk_chave]))
         self.assertContains(resp_os2, 'Abrir NFS-e')
+
+    def test_07_modo_mei_emissao_assistida_e_importacao_xml_portal(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        nfse = NFSeService.criar_nfse_da_os(self.os.pk_chave)
+        # Sem certificado digital cadastrado na empresa, tela exibe botão e painel Modo MEI
+        resp_det = self.client.get(reverse('fiscal:nfse_detail', args=[nfse.pk]))
+        self.assertEqual(resp_det.status_code, 200)
+        self.assertContains(resp_det, 'Emitir no Portal gov.br (MEI)')
+        self.assertContains(resp_det, 'Modo MEI / Emissão Assistida')
+
+        # Importa XML baixado do Portal Nacional da NFS-e
+        xml_portal = (
+            b'<?xml version="1.0" encoding="utf-8"?>'
+            b'<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02">'
+            b'<infNFSe Id="NFS41011012259684926000196000000000003026113514896323">'
+            b'<nNFSe>30</nNFSe><cVerif>ABC123</cVerif>'
+            b'</infNFSe></NFSe>'
+        )
+        uploaded = SimpleUploadedFile('nfse_30.xml', xml_portal, content_type='application/xml')
+        resp_imp = self.client.post(
+            reverse('fiscal:nfse_importar_portal', args=[nfse.pk]),
+            {'xml_nfse': uploaded},
+        )
+        self.assertEqual(resp_imp.status_code, 302)
+        nfse.refresh_from_db()
+        self.assertEqual(nfse.status, 'AUTORIZADO')
+        self.assertEqual(nfse.numero_nfse, '30')
+        self.assertEqual(nfse.chave_acesso, '41011012259684926000196000000000003026113514896323')
+        self.assertEqual(nfse.codigo_verificacao, 'ABC123')
+
+        # Testa também confirmação manual (número + chave) sem subir XML
+        nfse2 = NFSeService.criar_nfse_da_os(self.os.pk_chave) if False else NFSe.objects.create(
+            empresa=self.empresa,
+            tomador=self.cliente_pessoa,
+            serie_dps='1',
+            numero_dps=99,
+            id_dps=gerar_id_dps('4101101', '05297851000161', '1', 99),
+            data_competencia=date(2026, 12, 19),
+            valor_servicos=Decimal('100.00'),
+            valor_liquido=Decimal('100.00'),
+            discriminacao='Servico teste MEI',
+        )
+        resp_man = self.client.post(
+            reverse('fiscal:nfse_importar_portal', args=[nfse2.pk]),
+            {'numero_nfse': '31', 'chave_acesso': '41011012259684926000196000000000003126120000000001'},
+        )
+        self.assertEqual(resp_man.status_code, 302)
+        nfse2.refresh_from_db()
+        self.assertEqual(nfse2.status, 'AUTORIZADO')
+        self.assertEqual(nfse2.numero_nfse, '31')

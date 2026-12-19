@@ -490,6 +490,12 @@ def build_nfe_xml(nfe, incluir_supl_nfce: bool = True, digest_value_b64: str = '
             just_cont = just_cont.ljust(15, '.')
         _sub(ide, 'xJust', just_cont[:256])
 
+    # NF-e referenciada (obrigatória em Devolução finNFe=4)
+    chave_ref = ''.join(filter(str.isdigit, str(getattr(nfe, 'chave_nfe_referenciada', '') or '')))
+    if len(chave_ref) == 44:
+        nfref = _sub(ide, 'NFref')
+        _sub(nfref, 'refNFe', chave_ref)
+
     # ===================== 2. emit =====================
     emit = _sub(inf_nfe, 'emit')
     _sub(emit, 'CNPJ', _fmt_cnpj(emit_pessoa.cpf_cnpj))

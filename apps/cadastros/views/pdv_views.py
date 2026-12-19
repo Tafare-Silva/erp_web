@@ -256,6 +256,17 @@ def pdv_finalizar(request):
         )
         total_venda = totais['total']
 
+        if tipo_movimento == 'VE':
+            from apps.core.security_audit import validar_desconto_usuario
+            desconto_itens = sum((_valor_ajuste_item(it)[0] for it in itens), Decimal('0'))
+            ok_desc, msg_desc = validar_desconto_usuario(
+                request.user,
+                totais['subtotal'],
+                desconto_itens + totais['desconto_geral'],
+            )
+            if not ok_desc:
+                return JsonResponse({'erro': msg_desc}, status=403)
+
         # Preparar pagamentos (validação antes de criar qualquer registro)
         from apps.cadastros.models import TipoPagamento
         pags = []
