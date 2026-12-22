@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sem Conexão — Blanjos Mobile</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0F1E36; color: #fff; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; text-align: center; }
+        .card { background: #fff; color: #0F1E36; padding: 28px; border-radius: 16px; max-width: 360px; width: 100%; }
+        button { background: #2563EB; color: #fff; border: 0; padding: 12px 20px; border-radius: 10px; font-weight: 700; cursor: pointer; width: 100%; margin-top: 12px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <img src="/static/img/logo_blanjos.png" alt="Blanjos" style="height:56px; margin-bottom:12px;">
+        <h2 style="margin:0 0 8px;">Você está sem internet</h2>
+        <p style="font-size:14px; color:#475569; margin:0 0 12px;">Verifique sua conexão Wi-Fi ou 4G/5G para continuar sincronizando com o ERP.</p>
+        <button onclick="window.location.reload()">Tentar Novamente</button>
+    </div>
+</body>
+</html>

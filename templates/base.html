@@ -6,6 +6,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ brand_name }}{% endblock %}</title>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0F1E36">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="/static/img/icon-192.png">
     {% if brand_logo_url %}<link rel="icon" type="image/png" href="{{ brand_logo_url }}">{% endif %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -423,6 +428,11 @@
                         <p class="text-[10px] text-sidebar-muted/70 truncate">{% if empresa %}{{ empresa.pessoa.cpf_cnpj }}{% else %}Definir dados{% endif %}</p>
                     </div>
                 </a>
+                <a href="{% url 'core:mobile_home' %}" x-show="sidebarOpen" x-transition.opacity
+                   class="flex items-center gap-2 px-3 py-2 rounded-lg text-sky-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                    <i class="fas fa-mobile-screen-button text-xs flex-shrink-0"></i>
+                    <span class="text-xs font-semibold whitespace-nowrap">App Mobile (PWA)</span>
+                </a>
                 <button @click="sidebarOpen = !sidebarOpen"
                         class="w-full flex items-center justify-center px-3 py-2 rounded-lg text-sidebar-muted hover:bg-sidebar-hover hover:text-white transition-smooth"
                         :title="sidebarOpen ? 'Recolher menu' : 'Expandir menu'">
@@ -527,6 +537,13 @@
 
             <!-- Content -->
             <main class="flex-1 overflow-x-hidden overflow-y-auto bg-slate-100">
+                {% if alerta_certificado_a1 %}
+                <div class="mx-4 lg:mx-6 mt-4 px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-bold
+                    {% if alerta_certificado_a1.vencido %}bg-red-600 border-red-700 text-white{% else %}bg-amber-50 border-amber-300 text-amber-900{% endif %}">
+                    <span><i class="fas fa-shield-halved mr-1.5"></i>{{ alerta_certificado_a1.mensagem }}</span>
+                    <a href="{% url 'fiscal:certificado_list' %}" class="underline shrink-0">Gerenciar Certificado</a>
+                </div>
+                {% endif %}
                 {% if messages %}
                     {% for message in messages %}
                     <div class="mx-4 lg:mx-6 mt-4 px-4 py-3 rounded-xl border flex items-center gap-2.5 text-sm
@@ -545,6 +562,11 @@
     </div>
 
     {% include 'components/modal_busca_produto.html' %}
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

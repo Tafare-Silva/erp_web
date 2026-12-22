@@ -4,12 +4,24 @@ URLs do Core.
 
 from django.urls import path
 from .views import HomeView
-from . import views_seguranca, views_portal
+from . import views_seguranca, views_portal, views_pwa
 
 app_name = 'core'
 
 urlpatterns = [
     path('', HomeView.as_view(), name='home'),
+    # PWA Infraestrutura
+    path('manifest.json', views_pwa.manifest_json_view, name='manifest_json'),
+    path('sw.js', views_pwa.service_worker_view, name='service_worker'),
+    path('offline/', views_pwa.offline_view, name='offline'),
+    # App Mobile Profissional (/m/)
+    path('m/', views_pwa.mobile_home_view, name='mobile_home'),
+    path('m/condicional/', views_pwa.mobile_condicional_view, name='mobile_condicional'),
+    path('m/pedido/', views_pwa.mobile_pedido_view, name='mobile_pedido'),
+    path('m/os/', views_pwa.mobile_os_list_view, name='mobile_os_list'),
+    path('m/os/<int:pk>/', views_pwa.mobile_os_detail_view, name='mobile_os_detail'),
+    path('m/financeiro/', views_pwa.mobile_financeiro_view, name='mobile_financeiro'),
+    # Segurança & Auditoria
     path('seguranca/perfis/', views_seguranca.seguranca_perfis_view, name='seguranca_perfis'),
     path('seguranca/perfis/salvar/', views_seguranca.perfil_salvar_view, name='perfil_salvar'),
     path('seguranca/usuarios/salvar/', views_seguranca.usuario_salvar_view, name='usuario_salvar'),

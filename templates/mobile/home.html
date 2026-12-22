@@ -1,0 +1,114 @@
+{% extends 'mobile/base_mobile.html' %}
+
+{% block header_title %}{% firstof empresa.nome_fantasia brand_name %}{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <!-- Atalhos Principais -->
+    <div class="grid grid-cols-2 gap-3">
+        {% if permissoes_usuario.pode_comercial %}
+        <a href="{% url 'core:mobile_condicional' %}" class="bg-amber-500 text-white rounded-2xl p-4 shadow-sm active:scale-95 transition">
+            <i class="fas fa-barcode text-2xl mb-2 block"></i>
+            <p class="font-extrabold text-sm leading-tight">Novo Condicional</p>
+            <p class="text-[11px] text-amber-100 mt-0.5">Ler etiquetas pela câmera</p>
+        </a>
+        <a href="{% url 'core:mobile_pedido' %}" class="bg-blue-600 text-white rounded-2xl p-4 shadow-sm active:scale-95 transition">
+            <i class="fas fa-cart-plus text-2xl mb-2 block"></i>
+            <p class="font-extrabold text-sm leading-tight">Pedido / Venda</p>
+            <p class="text-[11px] text-blue-100 mt-0.5">Força de vendas mobile</p>
+        </a>
+        {% endif %}
+        {% if permissoes_usuario.pode_os %}
+        <a href="{% url 'core:mobile_os_list' %}" class="bg-indigo-600 text-white rounded-2xl p-4 shadow-sm active:scale-95 transition">
+            <i class="fas fa-camera text-2xl mb-2 block"></i>
+            <p class="font-extrabold text-sm leading-tight">OS com Foto</p>
+            <p class="text-[11px] text-indigo-100 mt-0.5">{{ os_abertas }} OS aberta(s)</p>
+        </a>
+        {% endif %}
+        {% if permissoes_usuario.pode_financeiro %}
+        <a href="{% url 'core:mobile_financeiro' %}?aba=despesa" class="bg-emerald-600 text-white rounded-2xl p-4 shadow-sm active:scale-95 transition">
+            <i class="fas fa-wallet text-2xl mb-2 block"></i>
+            <p class="font-extrabold text-sm leading-tight">Financeiro / Desp.</p>
+            <p class="text-[11px] text-emerald-100 mt-0.5">Contas e lançar despesa</p>
+        </a>
+        {% endif %}
+    </div>
+
+    <!-- KPIs por Nível de Acesso -->
+    {% if permissoes_usuario.pode_comercial or permissoes_usuario.pode_financeiro %}
+    <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Vendas Hoje</p>
+            <p class="text-lg font-extrabold text-slate-900 mt-1">R$ {{ vendas_hoje|floatformat:2 }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-slate-400">Vendas Mês</p>
+            <p class="text-lg font-extrabold text-blue-700 mt-1">R$ {{ vendas_mes|floatformat:2 }}</p>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if permissoes_usuario.pode_financeiro %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-slate-400">Resumo Financeiro Hoje</span>
+            <a href="{% url 'core:mobile_financeiro' %}" class="text-xs font-bold text-blue-600">Abrir →</a>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+            <span class="text-slate-600">Saldo em Bancos</span>
+            <strong class="text-emerald-700">R$ {{ saldo_bancos|floatformat:2 }}</strong>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+            <span class="text-slate-600">A Receber Hoje</span>
+            <strong class="text-blue-700">R$ {{ receber_hoje|floatformat:2 }}</strong>
+        </div>
+        <div class="flex items-center justify-between text-sm">
+            <span class="text-slate-600">A Pagar Hoje</span>
+            <strong class="text-red-600">R$ {{ pagar_hoje|floatformat:2 }}</strong>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Gráfico 7 dias -->
+    {% if permissoes_usuario.pode_comercial or permissoes_usuario.pode_financeiro %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <h2 class="text-xs font-extrabold uppercase text-slate-500 mb-2">Vendas (Últimos 7 dias)</h2>
+        <div class="h-44">
+            <canvas id="chartMobileVendas"></canvas>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const dados = {{ chart_vendas|safe }};
+const ctx = document.getElementById('chartMobileVendas');
+if (ctx && window.Chart && dados.labels.length) {
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: dados.labels,
+            datasets: [{
+                label: 'Vendas (R$)',
+                data: dados.valores,
+                backgroundColor: '#2563EB',
+                borderRadius: 6,
+                maxBarThickness: 24,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 10 } } }
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

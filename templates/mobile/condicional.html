@@ -1,0 +1,253 @@
+{% extends 'mobile/base_mobile.html' %}
+
+{% block header_title %}Condicional Mobile{% endblock %}
+
+{% block content %}
+<div x-data="condicionalMobile()" class="space-y-4">
+    <!-- Alternar Condicional / Pedido -->
+    <div class="grid grid-cols-2 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
+        <a href="{% url 'core:mobile_condicional' %}" class="py-2 text-center rounded-lg text-xs font-extrabold bg-amber-500 text-white">
+            <i class="fas fa-clipboard-list mr-1"></i>Condicional
+        </a>
+        <a href="{% url 'core:mobile_pedido' %}" class="py-2 text-center rounded-lg text-xs font-bold text-slate-500">
+            <i class="fas fa-cart-plus mr-1"></i>Pedido / Venda
+        </a>
+    </div>
+
+    <!-- Cliente e Vendedor -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Cliente *</label>
+            <select x-model="clienteId" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="">Selecione o cliente...</option>
+                {% for cli in clientes %}
+                <option value="{{ cli.pk }}">{{ cli.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Vendedor *</label>
+            <select x-model="vendedorId" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="">Selecione o vendedor...</option>
+                {% for v in vendedores %}
+                <option value="{{ v.pk }}">{{ v.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <!-- Leitor de Etiqueta pela Câmera + Busca -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex gap-2">
+            <button type="button" @click="toggleCamera()"
+                    :class="cameraAtiva ? 'bg-red-600' : 'bg-blue-600'"
+                    class="flex-1 py-3 text-white rounded-xl font-extrabold text-sm shadow-sm active:scale-95 transition">
+                <i class="fas mr-1.5" :class="cameraAtiva ? 'fa-stop' : 'fa-camera'"></i>
+                <span x-text="cameraAtiva ? 'Fechar Câmera' : 'Ler Etiqueta (Câmera)'"></span>
+            </button>
+        </div>
+
+        <div x-show="cameraAtiva" x-cloak class="rounded-xl overflow-hidden border border-slate-300 bg-black">
+            <div id="leitorCameraCond" class="w-full"></div>
+        </div>
+
+        <div class="flex gap-2">
+            <input type="text" x-model="busca" @keydown.enter.prevent="buscarProduto()"
+                   placeholder="Ou digite código/nome do produto..."
+                   class="flex-1 px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
+            <button type="button" @click="buscarProduto()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-bold">
+                <i class="fas fa-search"></i>
+            </button>
+        </div>
+
+        <div x-show="resultados.length > 0" x-cloak class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
+            <template x-for="p in resultados" :key="p.id">
+                <button type="button" @click="adicionarProduto(p)" class="w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-800 truncate" x-text="p.nome"></p>
+                        <p class="text-[11px] text-slate-400" x-text="p.codigo_barras || p.referencia || ''"></p>
+                    </div>
+                    <span class="text-xs font-extrabold text-blue-700 shrink-0" x-text="'R$ ' + Number(p.preco || 0).toFixed(2)"></span>
+                </button>
+            </template>
+        </div>
+    </div>
+
+    <!-- Itens do Condicional -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase text-slate-500">
+                Itens (<span x-text="itens.length"></span> · <span x-text="totalQtd()"></span> un.)
+            </h2>
+            <span class="text-base font-extrabold text-amber-600" x-text="'R$ ' + totalValor().toFixed(2)"></span>
+        </div>
+
+        <template x-if="itens.length === 0">
+            <p class="text-center text-xs text-slate-400 py-6">Bipe uma etiqueta ou busque um produto acima.</p>
+        </template>
+
+        <div class="space-y-2">
+            <template x-for="(item, idx) in itens" :key="item.produto_id">
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-bold text-slate-800 truncate" x-text="item.nome"></p>
+                        <p class="text-[11px] text-slate-500" x-text="'R$ ' + Number(item.preco).toFixed(2) + ' un.'"></p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" @click="alterarQtd(idx, -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-bold">-</button>
+                        <span class="w-7 text-center text-xs font-extrabold" x-text="item.quantidade"></span>
+                        <button type="button" @click="alterarQtd(idx, 1)" class="w-7 h-7 rounded-lg bg-white border border-slate-300 font-bold">+</button>
+                        <button type="button" @click="itens.splice(idx, 1)" class="w-7 h-7 rounded-lg bg-red-50 text-red-600"><i class="fas fa-trash text-[11px]"></i></button>
+                    </div>
+                </div>
+            </template>
+        </div>
+
+        <button type="button" @click="salvarCondicional()" :disabled="salvando || itens.length === 0"
+                class="w-full py-3.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white rounded-xl font-extrabold text-sm shadow-sm">
+            <i class="fas fa-check mr-1.5"></i>
+            <span x-text="salvando ? 'Salvando...' : 'Salvar Condicional'"></span>
+        </button>
+    </div>
+
+    <div x-show="mensagem" x-cloak class="p-3 rounded-xl text-xs font-bold"
+         :class="erro ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'" x-text="mensagem"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+function condicionalMobile() {
+    return {
+        clienteId: '',
+        vendedorId: '',
+        busca: '',
+        resultados: [],
+        itens: [],
+        cameraAtiva: false,
+        scanner: null,
+        ultimoScan: '',
+        ultimoScanTs: 0,
+        salvando: false,
+        mensagem: '',
+        erro: false,
+
+        totalQtd() {
+            return this.itens.reduce((acc, i) => acc + Number(i.quantidade || 0), 0);
+        },
+        totalValor() {
+            return this.itens.reduce((acc, i) => acc + (Number(i.quantidade || 0) * Number(i.preco || 0)), 0);
+        },
+        alterarQtd(idx, delta) {
+            this.itens[idx].quantidade = Math.max(1, Number(this.itens[idx].quantidade) + delta);
+        },
+        adicionarProduto(p) {
+            const pid = p.id || p.pk_chave;
+            const existente = this.itens.find(i => i.produto_id === pid);
+            if (existente) {
+                existente.quantidade += 1;
+            } else {
+                this.itens.push({
+                    produto_id: pid,
+                    nome: p.nome,
+                    quantidade: 1,
+                    preco: Number(p.preco || p.preco_venda || 0),
+                });
+            }
+            if (navigator.vibrate) navigator.vibrate(70);
+            this.resultados = [];
+            this.busca = '';
+        },
+        async buscarProduto(termoForcado = null) {
+            const q = (termoForcado || this.busca || '').trim();
+            if (!q) return;
+            const resp = await fetch(`{% url 'cadastros:pdv_buscar' %}?q=${encodeURIComponent(q)}`);
+            const data = await resp.json();
+            const lista = data.produtos || [];
+            if (termoForcado && lista.length >= 1) {
+                this.adicionarProduto(lista[0]);
+                this.erro = false;
+                this.mensagem = `Adicionado: ${lista[0].nome}`;
+            } else if (lista.length === 1) {
+                this.adicionarProduto(lista[0]);
+            } else {
+                this.resultados = lista;
+                if (lista.length === 0) {
+                    this.erro = true;
+                    this.mensagem = 'Produto não encontrado para: ' + q;
+                }
+            }
+        },
+        async toggleCamera() {
+            if (this.cameraAtiva) {
+                if (this.scanner) {
+                    await this.scanner.stop().catch(() => {});
+                    this.scanner.clear();
+                }
+                this.cameraAtiva = false;
+                return;
+            }
+            this.cameraAtiva = true;
+            this.$nextTick(() => {
+                this.scanner = new Html5Qrcode('leitorCameraCond');
+                this.scanner.start(
+                    { facingMode: 'environment' },
+                    { fps: 10, qrbox: { width: 240, height: 120 } },
+                    (decodedText) => {
+                        const now = Date.now();
+                        if (decodedText === this.ultimoScan && (now - this.ultimoScanTs) < 1800) return;
+                        this.ultimoScan = decodedText;
+                        this.ultimoScanTs = now;
+                        this.buscarProduto(decodedText);
+                    },
+                    () => {}
+                ).catch(() => {
+                    this.erro = true;
+                    this.mensagem = 'Não foi possível acessar a câmera (verifique permissão HTTPS).';
+                    this.cameraAtiva = false;
+                });
+            });
+        },
+        async salvarCondicional() {
+            if (!this.clienteId || !this.vendedorId) {
+                this.erro = true;
+                this.mensagem = 'Selecione cliente e vendedor.';
+                return;
+            }
+            this.salvando = true;
+            this.mensagem = '';
+            try {
+                const resp = await fetch("{% url 'cadastros:condicional_criar' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: JSON.stringify({
+                        cliente_id: this.clienteId,
+                        vendedor_id: this.vendedorId,
+                        itens: this.itens.map(i => ({
+                            produto_id: i.produto_id,
+                            quantidade: i.quantidade,
+                            preco: i.preco,
+                        })),
+                    })
+                });
+                const data = await resp.json();
+                if (data.sucesso) {
+                    this.erro = false;
+                    this.mensagem = `Condicional #${data.condicional_id} salvo com sucesso!`;
+                    this.itens = [];
+                } else {
+                    this.erro = true;
+                    this.mensagem = data.erro || 'Erro ao salvar condicional.';
+                }
+            } catch (e) {
+                this.erro = true;
+                this.mensagem = 'Erro de conexão ao salvar condicional.';
+            } finally {
+                this.salvando = false;
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

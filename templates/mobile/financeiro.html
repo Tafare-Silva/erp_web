@@ -1,0 +1,105 @@
+{% extends 'mobile/base_mobile.html' %}
+
+{% block header_title %}Financeiro Mobile{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <!-- Resumo -->
+    <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-emerald-700">A Receber</p>
+            <p class="text-lg font-extrabold text-emerald-700 mt-0.5">R$ {{ total_receber|floatformat:2 }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-red-200 p-3.5 shadow-sm">
+            <p class="text-[11px] font-bold uppercase text-red-600">A Pagar</p>
+            <p class="text-lg font-extrabold text-red-600 mt-0.5">R$ {{ total_pagar|floatformat:2 }}</p>
+        </div>
+    </div>
+
+    <!-- Abas -->
+    <div class="grid grid-cols-3 bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-xs font-bold">
+        <a href="?aba=receber" class="py-2 text-center rounded-lg {% if sub_aba == 'receber' %}bg-emerald-600 text-white{% else %}text-slate-500{% endif %}">A Receber</a>
+        <a href="?aba=pagar" class="py-2 text-center rounded-lg {% if sub_aba == 'pagar' %}bg-red-600 text-white{% else %}text-slate-500{% endif %}">A Pagar</a>
+        <a href="?aba=despesa" class="py-2 text-center rounded-lg {% if sub_aba == 'despesa' %}bg-blue-600 text-white{% else %}text-slate-500{% endif %}">+ Despesa</a>
+    </div>
+
+    {% if sub_aba == 'despesa' %}
+    <!-- Lançar Despesa Rápida -->
+    <form method="post" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        {% csrf_token %}
+        <h2 class="text-sm font-extrabold text-slate-900">Lançar Despesa Rápida</h2>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Descrição *</label>
+            <input type="text" name="descricao" required placeholder="Ex.: Combustível, Aluguel, Energia..."
+                   class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Valor (R$) *</label>
+                <input type="number" step="0.01" min="0.01" name="valor" required placeholder="0,00"
+                       class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Vencimento</label>
+                <input type="date" name="data_vencimento" value="{{ hoje|date:'Y-m-d' }}"
+                       class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
+            </div>
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Fornecedor (opcional)</label>
+            <select name="pessoa_id" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="">Despesa da própria empresa</option>
+                {% for f in fornecedores %}
+                <option value="{{ f.pk }}">{{ f.nome }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <input type="checkbox" name="ja_pago" value="1" class="rounded">
+                Já paguei agora (baixar imediatamente)
+            </label>
+            <select name="conta_bancaria_id" class="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="">Selecionar banco (se pago agora)...</option>
+                {% for c in contas %}
+                <option value="{{ c.pk }}">{{ c.nome_conta }} (R$ {{ c.saldo_atual|floatformat:2 }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-extrabold">
+            Salvar Despesa
+        </button>
+    </form>
+
+    {% elif sub_aba == 'pagar' %}
+    <div class="space-y-2">
+        {% for t in pagar %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+            <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 truncate">{{ t.pessoa.nome|default:"Despesa" }}</p>
+                <p class="text-[11px] text-slate-500">{{ t.numero_documento|default:"—" }} · Venc. {{ t.data_vencimento|date:"d/m/Y" }}</p>
+            </div>
+            <strong class="text-sm text-red-600 shrink-0">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
+        </div>
+        {% empty %}
+        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a pagar em aberto.</div>
+        {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="space-y-2">
+        {% for t in receber %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+            <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 truncate">{{ t.pessoa.nome|default:"Cliente" }}</p>
+                <p class="text-[11px] text-slate-500">{{ t.numero_documento|default:"—" }} · Venc. {{ t.data_vencimento|date:"d/m/Y" }}</p>
+            </div>
+            <strong class="text-sm text-emerald-700 shrink-0">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
+        </div>
+        {% empty %}
+        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a receber em aberto.</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

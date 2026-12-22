@@ -102,3 +102,27 @@ class LogAuditoria(models.Model):
 
     def __str__(self):
         return f'[{self.criado_em:%d/%m/%Y %H:%M}] {self.usuario_nome or "Sistema"} - {self.acao} ({self.modulo})'
+
+
+class LogAutomacao(models.Model):
+    """Registro de execuções e alertas das automações agendadas (evita duplicidade)."""
+    TIPO_CHOICES = [
+        ('SYNC_DFE', 'Busca Automática DF-e'),
+        ('ALERTA_CERT_A1', 'Alerta Certificado A1'),
+        ('REGUA_COBRANCA', 'Disparo Régua de Cobrança'),
+    ]
+
+    tipo = models.CharField(max_length=30, choices=TIPO_CHOICES, db_index=True)
+    chave_dedup = models.CharField(max_length=120, db_index=True, blank=True, default='')
+    sucesso = models.BooleanField(default=True)
+    mensagem = models.TextField(blank=True, default='')
+    criado_em = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'core_logs_automacao'
+        verbose_name = 'Log de Automação'
+        verbose_name_plural = 'Logs de Automação'
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return f'{self.tipo} ({self.chave_dedup}) - {"OK" if self.sucesso else "ERRO"}'
