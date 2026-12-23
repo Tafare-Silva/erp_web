@@ -189,8 +189,13 @@ def pdv_buscar_produto(request):
             }
         })
     
-    # Buscar por nome (pode retornar múltiplos)
-    produtos = Produto.objects.filter(nome__icontains=termo)[:10]
+    # Buscar por nome, referência ou código de barras parcial (pode retornar múltiplos)
+    from django.db.models import Q
+    produtos = Produto.objects.filter(
+        Q(nome__icontains=termo)
+        | Q(referencia_fabrica__icontains=termo)
+        | Q(codigos_barras__codigo_barras__icontains=termo)
+    ).distinct()[:10]
     
     if produtos.count() == 1:
         # Apenas 1 encontrado, retorna direto
