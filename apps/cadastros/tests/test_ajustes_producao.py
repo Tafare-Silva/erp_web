@@ -203,6 +203,8 @@ class AjustesProducaoTest(TestCase):
         self.assertIsNotNone(orc)
         self.assertEqual(orc.itens.count(), 1)
         self.assertEqual(orc.total, Decimal('230.00'))
+        r_det = self.client.get(reverse('servicos:orcamento_detail', args=[orc.pk_chave]))
+        self.assertEqual(r_det.status_code, 200)
 
         # Bancos pré-cadastrados e redirect unificado de Agências/Contas
         r_hub = self.client.get(reverse('cadastros:contas_bancarias_hub'))

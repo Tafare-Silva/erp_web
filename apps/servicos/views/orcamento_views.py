@@ -147,7 +147,7 @@ def orcamento_detail(request, pk):
             tel_cli = f'55{tel_cli}'
     msg_wa = quote(
         f'Olá! Segue o link do seu Orçamento {orcamento.numero} '
-        f'(R$ {orcamento.valor_total:.2f}) para visualização e aprovação em 1 clique:\n{portal_url}'
+        f'(R$ {orcamento.total:.2f}) para visualização e aprovação em 1 clique:\n{portal_url}'
     )
     portal_whatsapp_url = f'https://wa.me/{tel_cli}?text={msg_wa}' if tel_cli else f'https://wa.me/?text={msg_wa}'
 
