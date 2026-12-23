@@ -39,11 +39,13 @@ def criar_condicional(request):
         
         mov = MovimentacaoEstoque.objects.create(
             pessoa_id=cliente_id,
+            vendedor_id=vendedor_id if vendedor_id else None,
+            local=local,
             tipo_movimento='PV',
-            usuario=request.user.username if request.user.is_authenticated else 'SISTEMA'
+            usuario_criacao=request.user if request.user.is_authenticated else None,
         )
         
-        PreVenda.objects.create(
+        pv = PreVenda.objects.create(
             movimentacao=mov,
             vendedor_id=vendedor_id if vendedor_id else None,
             efetivada=False
@@ -69,16 +71,21 @@ def criar_condicional(request):
                 produto_id=item['produto_id'],
                 quantidade=-abs(float(item['quantidade'])),
                 vr_unitario_bruto=float(item['preco']),
+                vr_unitario_liquido=float(item['preco']),
                 vr_desconto_total=desconto_valor,
                 vr_acrescimo_total=acrescimo_valor,
-                local_id=local.pk_chave if local else None
+                local=local,
             )
             
             ItemPreVenda.objects.create(
+                pre_venda=pv,
                 item_movimentacao=item_mov,
                 vendedor_id=vendedor_id if vendedor_id else None,
                 quantidade_devolvida=0
             )
+
+        mov.recalcular_totais()
+        mov.save(update_fields=['vr_total_bruto', 'vr_total_liquido'])
         
         condicional_id_limpo = str(mov.pk_chave).replace('.', '').replace(',', '')
         

@@ -149,3 +149,16 @@ class AjustesProducaoTest(TestCase):
         html = resp_tela.content.decode('utf-8')
         self.assertNotIn('Vestido Floral', html)
         self.assertIn('Jaqueta Jeans', html)
+
+        # Testa também a criação de condicional via endpoint /condicionais/criar/ (usado pelo Mobile e PDV)
+        resp_criar = self.client.post(
+            reverse('cadastros:condicional_criar'),
+            data=json.dumps({
+                'cliente_id': cliente.pk,
+                'vendedor_id': vendedor.pk,
+                'itens': [{'produto_id': prod_a.pk_chave, 'quantidade': 2, 'preco': 150.00}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(resp_criar.status_code, 200)
+        self.assertTrue(resp_criar.json()['sucesso'])
