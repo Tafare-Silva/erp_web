@@ -7,6 +7,7 @@ enviando os valores já calculados para a Spedy transmitir à SEFAZ como Softwar
 
 from datetime import timezone as dt_timezone
 from decimal import Decimal
+import json
 import logging
 import time
 
@@ -267,14 +268,44 @@ def montar_payload_spedy(nfe: NFe) -> dict:
     return payload
 
 
+def _extrair_mensagem_spedy(data: dict) -> tuple[str, str]:
+    detail = data.get('processingDetail')
+    if not isinstance(detail, dict):
+        detail = {}
+    codigo = str(
+        detail.get('code')
+        or detail.get('statusCode')
+        or data.get('statusCode')
+        or data.get('rejectionCode')
+        or ''
+    ).strip()[:10]
+    msg = str(
+        detail.get('message')
+        or detail.get('reason')
+        or detail.get('description')
+        or detail.get('error')
+        or data.get('statusReason')
+        or data.get('rejectionReason')
+        or data.get('message')
+        or ''
+    ).strip()
+    if not msg and detail:
+        msg = json.dumps(detail, ensure_ascii=False)
+    return codigo, msg
+
+
 def _aplicar_retorno_spedy(nfe: NFe, data: dict, client: SpedyClient) -> NFe:
     status_spedy = str(data.get('status') or '').strip()
     status_lower = status_spedy.lower()
-    updates = ['provedor_emissao', 'id_externo_provedor', 'status', 'mensagem_retorno', 'codigo_erro']
+    updates = [
+        'provedor_emissao', 'id_externo_provedor', 'status',
+        'mensagem_retorno', 'codigo_erro', 'xml_retorno',
+    ]
 
     nfe.provedor_emissao = 'SPEDY'
     if data.get('id'):
         nfe.id_externo_provedor = str(data['id'])
+    nfe.xml_retorno = json.dumps(data, ensure_ascii=False, indent=2)
 
     chave_ret = _somente_digitos(data.get('accessKey') or data.get('key') or '')
     if len(chave_ret) == 44 and chave_ret != nfe.chave_acesso:
@@ -287,12 +318,7 @@ def _aplicar_retorno_spedy(nfe: NFe, data: dict, client: SpedyClient) -> NFe:
         nfe.protocolo = protocolo_ret[:50]
         updates.append('protocolo')
 
-    msg_ret = str(
-        data.get('statusReason')
-        or data.get('rejectionReason')
-        or data.get('message')
-        or ''
-    ).strip()
+    codigo_ret, msg_ret = _extrair_mensagem_spedy(data)
 
     if status_lower == 'authorized':
         nfe.status = 'AUTORIZADO'
@@ -310,12 +336,12 @@ def _aplicar_retorno_spedy(nfe: NFe, data: dict, client: SpedyClient) -> NFe:
             logger.warning('Não foi possível baixar XML da Spedy para NF-e #%s: %s', nfe.pk, exc)
     elif status_lower == 'rejected':
         nfe.status = 'REJEITADO'
-        nfe.codigo_erro = str(data.get('statusCode') or data.get('rejectionCode') or '')[:10]
-        nfe.mensagem_retorno = msg_ret or 'Nota rejeitada pela SEFAZ via Spedy.'
+        nfe.codigo_erro = codigo_ret
+        nfe.mensagem_retorno = f'[{codigo_ret}] {msg_ret}'.strip() if codigo_ret and msg_ret else (msg_ret or 'Nota rejeitada pela SEFAZ via Spedy.')
     elif status_lower == 'denied':
         nfe.status = 'DENEGADO'
-        nfe.codigo_erro = str(data.get('statusCode') or '')[:10]
-        nfe.mensagem_retorno = msg_ret or 'Uso denegado pela SEFAZ via Spedy.'
+        nfe.codigo_erro = codigo_ret
+        nfe.mensagem_retorno = f'[{codigo_ret}] {msg_ret}'.strip() if codigo_ret and msg_ret else (msg_ret or 'Uso denegado pela SEFAZ via Spedy.')
     elif status_lower == 'canceled':
         nfe.status = 'CANCELADO'
         nfe.mensagem_retorno = msg_ret or 'Cancelada via Spedy.'
