@@ -297,10 +297,11 @@
 function moduloEtiquetas() {
     const modelos = {{ modelos_json|safe }};
     const itensIniciais = {{ itens_iniciais_json|safe }};
+    const modeloProdPadrao = modelos.find(m => m.tipo === 'PRODUTO' && m.padrao) || modelos.find(m => m.tipo === 'PRODUTO') || modelos[0];
     return {
         aba: 'imprimir',
         modelos: modelos,
-        modeloId: modelos.length ? String(modelos[0].id) : '',
+        modeloId: modeloProdPadrao ? String(modeloProdPadrao.id) : '',
         modoGondola: false,
         buscaNota: '',
         notasEncontradas: [

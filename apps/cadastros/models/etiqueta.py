@@ -46,7 +46,7 @@ class ModeloEtiqueta(models.Model):
         db_table = 'cadastros_modelos_etiqueta'
         verbose_name = 'Modelo de Etiqueta'
         verbose_name_plural = 'Modelos de Etiqueta'
-        ordering = ['tipo', '-padrao', 'nome']
+        ordering = ['-tipo', '-padrao', 'nome']
 
     def __str__(self):
         return f'{self.nome} ({self.largura_etiqueta_mm}x{self.altura_etiqueta_mm}mm)'
