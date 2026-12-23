@@ -21,7 +21,7 @@ SPEDY_SANDBOX_URL = 'https://sandbox-api.spedy.com.br/v1'
 SPEDY_PROD_URL = 'https://api.spedy.com.br/v1'
 
 SEFAZ_PAGAMENTO_PARA_SPEDY = {
-    1: 'cash',
+    1: 'money',
     2: 'cheque',
     3: 'creditCard',
     4: 'debitCard',
@@ -30,12 +30,13 @@ SEFAZ_PAGAMENTO_PARA_SPEDY = {
     11: 'mealVoucher',
     12: 'giftCard',
     13: 'fuelVoucher',
-    15: 'bankSlip',
+    15: 'billetBank',
     16: 'bankDeposit',
     17: 'pix',
     18: 'bankTransfer',
     19: 'cashback',
-    90: 'none',
+    90: 'noPayment',
+    91: 'deferredPayment',
     99: 'other',
 }
 
@@ -231,7 +232,7 @@ def montar_payload_spedy(nfe: NFe) -> dict:
             'amount': _f(pg.valor, 2),
         })
     if not payments:
-        payments.append({'method': 'cash', 'amount': _f(nfe.valor_total, 2)})
+        payments.append({'method': 'money', 'amount': _f(nfe.valor_total, 2)})
     payload['payments'] = payments
 
     items = []
