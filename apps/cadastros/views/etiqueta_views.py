@@ -100,6 +100,28 @@ def etiquetas_index(request):
 
 
 @login_required
+def etiquetas_api_buscar_notas(request):
+    from django.db.models import Q
+    q = (request.GET.get('q') or '').strip()
+    qs = MovimentacaoEstoque.objects.filter(tipo_movimento='CO').select_related('pessoa')
+    if q:
+        filtro = Q(nro_documento__icontains=q) | Q(pessoa__nome__icontains=q) | Q(chave_nfe__icontains=q)
+        if q.isdigit():
+            filtro = filtro | Q(pk_chave=int(q))
+        qs = qs.filter(filtro)
+    notas = []
+    for n in qs.order_by('-data', '-pk_chave')[:15]:
+        notas.append({
+            'id': n.pk_chave,
+            'nro_documento': n.nro_documento or str(n.pk_chave),
+            'fornecedor': n.pessoa.nome if n.pessoa_id else 'Fornecedor não informado',
+            'data': n.data.strftime('%d/%m/%Y') if n.data else '',
+            'total': float(abs(n.vr_total_liquido or 0)),
+        })
+    return JsonResponse({'notas': notas})
+
+
+@login_required
 def etiquetas_api_nota(request, mov_pk):
     mov = get_object_or_404(MovimentacaoEstoque, pk_chave=mov_pk, tipo_movimento='CO')
     return JsonResponse({

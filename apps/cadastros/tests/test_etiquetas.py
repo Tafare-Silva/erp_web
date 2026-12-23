@@ -107,6 +107,11 @@ class ModuloEtiquetasTest(TestCase):
             quantidade=Decimal('3.00'), vr_unitario_bruto=Decimal('20.00'), vr_unitario_liquido=Decimal('20.00'),
         )
 
+        # API de busca de notas por número/fornecedor
+        r_busca = self.client.get(reverse('cadastros:etiquetas_api_buscar_notas') + '?q=7788')
+        self.assertEqual(r_busca.status_code, 200)
+        self.assertEqual(len(r_busca.json()['notas']), 1)
+
         # API da nota retorna quantidades exatas (5 e 3)
         r_api = self.client.get(reverse('cadastros:etiquetas_api_nota', args=[mov.pk_chave]))
         self.assertEqual(r_api.status_code, 200)

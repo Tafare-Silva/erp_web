@@ -210,6 +210,7 @@ urlpatterns = [
     path('financeiro/boletos/<int:pk>/cancelar/', bancario_views.boleto_cancelar, name='boleto_cancelar'),
     # Módulo de Etiquetas (Produto, Gôndola, Nota de Compra e Medidas Configuráveis)
     path('etiquetas/', etiqueta_views.etiquetas_index, name='etiquetas_index'),
+    path('etiquetas/api/buscar-notas/', etiqueta_views.etiquetas_api_buscar_notas, name='etiquetas_api_buscar_notas'),
     path('etiquetas/api/nota/<int:mov_pk>/', etiqueta_views.etiquetas_api_nota, name='etiquetas_api_nota'),
     path('etiquetas/imprimir/', etiqueta_views.etiquetas_imprimir_pdf, name='etiquetas_imprimir_pdf'),
     path('etiquetas/modelos/salvar/', etiqueta_views.etiquetas_modelo_salvar, name='etiquetas_modelo_salvar'),

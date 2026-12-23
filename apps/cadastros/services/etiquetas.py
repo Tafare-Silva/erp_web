@@ -115,23 +115,47 @@ def _truncar_texto(c, texto: str, font_name: str, font_size: float, max_width: f
 
 def _desenhar_etiqueta_produto(c, x, y, w, h, item, modelo, nome_empresa=''):
     """Desenha 1 etiqueta de produto na posição (x, y) (canto inferior esquerdo em pt)."""
-    pad = 1.6 * mm
+    pad = 1.5 * mm
     inner_w = max(10, w - 2 * pad)
     top = y + h - pad
 
     # Nome da empresa (opcional, bem pequeno)
     if modelo.exibir_nome_empresa and nome_empresa:
-        fs_emp = max(4.5, min(6.0, h * 0.08))
+        fs_emp = max(4.0, min(5.2, h * 0.072))
         c.setFont('Helvetica-Bold', fs_emp)
         c.drawString(x + pad, top - fs_emp, _truncar_texto(c, nome_empresa.upper(), 'Helvetica-Bold', fs_emp, inner_w))
-        top -= (fs_emp + 1.5)
+        top -= (fs_emp + 1.2)
 
-    # Descrição do produto
-    fs_desc = max(5.5, min(8.0, h * 0.115))
+    # Descrição do produto (fonte compacta para caber mais texto sem cortar)
+    fs_desc = max(4.6, min(6.2, h * 0.090))
     c.setFont('Helvetica-Bold', fs_desc)
-    desc = _truncar_texto(c, item['nome'], 'Helvetica-Bold', fs_desc, inner_w)
-    c.drawString(x + pad, top - fs_desc, desc)
-    top -= (fs_desc + 1.5)
+    desc_raw = (item['nome'] or '').strip()
+    if c.stringWidth(desc_raw, 'Helvetica-Bold', fs_desc) <= inner_w:
+        c.drawString(x + pad, top - fs_desc, desc_raw)
+        top -= (fs_desc + 1.3)
+    else:
+        # Quebra em até 2 linhas curtas para evitar corte prematuro
+        palavras = desc_raw.split()
+        linha1 = ''
+        idx_p = 0
+        while idx_p < len(palavras):
+            cand = (linha1 + ' ' + palavras[idx_p]).strip()
+            if c.stringWidth(cand, 'Helvetica-Bold', fs_desc) <= inner_w:
+                linha1 = cand
+                idx_p += 1
+            else:
+                break
+        if not linha1:
+            linha1 = _truncar_texto(c, desc_raw, 'Helvetica-Bold', fs_desc, inner_w)
+            linha2 = ''
+        else:
+            resto = ' '.join(palavras[idx_p:])
+            linha2 = _truncar_texto(c, resto, 'Helvetica-Bold', fs_desc, inner_w) if resto else ''
+        c.drawString(x + pad, top - fs_desc, linha1)
+        top -= (fs_desc + 1.0)
+        if linha2:
+            c.drawString(x + pad, top - fs_desc, linha2)
+            top -= (fs_desc + 1.2)
 
     # Grade (Tamanho e Cor bem pequenos — somente se houver!)
     if modelo.exibir_grade:
@@ -141,35 +165,35 @@ def _desenhar_etiqueta_produto(c, x, y, w, h, item, modelo, nome_empresa=''):
         if item.get('cor'):
             partes.append(f"Cor: {item['cor']}")
         if partes:
-            fs_grade = max(4.5, min(6.0, h * 0.085))
+            fs_grade = max(4.2, min(5.4, h * 0.075))
             c.setFont('Helvetica', fs_grade)
             grade_txt = _truncar_texto(c, ' · '.join(partes), 'Helvetica', fs_grade, inner_w)
             c.drawString(x + pad, top - fs_grade, grade_txt)
-            top -= (fs_grade + 1.2)
+            top -= (fs_grade + 1.0)
 
-    # Preço de venda em destaque
+    # Preço de venda compacto
     if modelo.exibir_preco:
-        fs_preco = max(7.0, min(11.0, h * 0.16))
+        fs_preco = max(5.8, min(8.5, h * 0.125))
         c.setFont('Helvetica-Bold', fs_preco)
         preco_fmt = f"R$ {Decimal(str(item['preco'])):.2f}".replace('.', ',')
         c.drawRightString(x + w - pad, top - fs_preco, preco_fmt)
-        top -= (fs_preco + 1.5)
+        top -= (fs_preco + 1.2)
 
     # Código de barras Code128 gerado a partir do código do produto
     if modelo.exibir_codigo_barras:
         codigo = str(item['codigo']).strip()
-        espaco_disp = max(6 * mm, top - (y + pad + 5.5))
-        bar_h = min(espaco_disp, max(5.5 * mm, h * 0.30))
-        bar_w = 0.24 * mm
+        espaco_disp = max(5 * mm, top - (y + pad + 5.0))
+        bar_h = min(espaco_disp, max(4.8 * mm, h * 0.27))
+        bar_w = 0.23 * mm
         bc = code128.Code128(codigo, barHeight=bar_h, barWidth=bar_w, quiet=False)
         if bc.width > inner_w:
             bar_w = bar_w * (inner_w / bc.width) * 0.96
             bc = code128.Code128(codigo, barHeight=bar_h, barWidth=bar_w, quiet=False)
         bx = x + (w - bc.width) / 2.0
-        by = y + pad + 5.5
+        by = y + pad + 5.0
         bc.drawOn(c, bx, by)
 
-        c.setFont('Helvetica', 5.2)
+        c.setFont('Helvetica', 4.8)
         c.drawCentredString(x + w / 2.0, y + pad, codigo)
 
 
