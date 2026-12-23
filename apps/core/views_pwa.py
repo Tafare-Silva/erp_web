@@ -20,12 +20,15 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.cadastros.models import (
+    BoletoBancario,
     ContaBancaria,
     Empresa,
     ItemMovimentacaoEstoque,
     LocalEstoque,
+    MovimentacaoBancaria,
     MovimentacaoEstoque,
     Pessoa,
+    PreVenda,
     Produto,
     TipoPagamento,
     TituloFinanceiro,
@@ -50,6 +53,26 @@ def _dec(val, default='0'):
         return Decimal(str(val).replace(',', '.').strip())
     except (InvalidOperation, ValueError, TypeError):
         return Decimal(default)
+
+
+def _parse_date_opt(val):
+    if not val:
+        return None
+    try:
+        return datetime.strptime(val[:10], '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def _wa_link_pessoa(pessoa, mensagem: str) -> str:
+    tel = ''
+    if pessoa:
+        raw = pessoa.celular_principal or pessoa.telefone_fixo or ''
+        tel = ''.join(c for c in raw if c.isdigit())
+        if tel and not tel.startswith('55'):
+            tel = f'55{tel}'
+    q_msg = quote(mensagem)
+    return f'https://wa.me/{tel}?text={q_msg}' if tel else f'https://wa.me/?text={q_msg}'
 
 
 def _bloquear_sem_permissao(request, modulo_nome):
@@ -228,7 +251,7 @@ def mobile_home_view(request):
     })
 
 
-# ===================== CONDICIONAL MOBILE (CÂMERA) =====================
+# ===================== CONDICIONAL MOBILE (CÂMERA + LISTAGEM) =====================
 
 @login_required
 def mobile_condicional_view(request):
@@ -239,12 +262,77 @@ def mobile_condicional_view(request):
     vendedores = Pessoa.objects.filter(
         Q(vendedor=True) | Q(funcionario=True, detalhes_funcionario__e_vendedor=True)
     ).distinct().order_by('nome')[:50]
-    clientes = Pessoa.objects.filter(cliente=True, inativo=False).order_by('nome')[:100]
 
     return render(request, 'mobile/condicional.html', {
         'aba_ativa': 'vendas',
         'vendedores': vendedores,
-        'clientes': clientes,
+    })
+
+
+@login_required
+def mobile_condicionais_list_view(request):
+    perms = obter_permissoes_usuario(request.user)
+    if not perms['pode_comercial']:
+        return _bloquear_sem_permissao(request, 'COMERCIAL')
+
+    status = (request.GET.get('status') or 'ABERTO').strip().upper()
+    numero = (request.GET.get('numero') or '').strip()
+    cliente_q = (request.GET.get('cliente') or '').strip()
+    data_ini = _parse_date_opt(request.GET.get('data_ini'))
+    data_fim = _parse_date_opt(request.GET.get('data_fim'))
+
+    qs = PreVenda.objects.select_related(
+        'movimentacao', 'movimentacao__pessoa', 'vendedor'
+    ).prefetch_related('movimentacao__itens__produto').order_by('-movimentacao__data_criacao')
+
+    if status == 'ABERTO':
+        qs = qs.filter(efetivada=False)
+    elif status == 'EFETIVADO':
+        qs = qs.filter(efetivada=True)
+
+    if numero and numero.isdigit():
+        qs = qs.filter(movimentacao__pk_chave=int(numero))
+    if cliente_q:
+        qs = qs.filter(movimentacao__pessoa__nome__icontains=cliente_q)
+    if data_ini:
+        qs = qs.filter(movimentacao__data__gte=data_ini)
+    if data_fim:
+        qs = qs.filter(movimentacao__data__lte=data_fim)
+
+    lista = []
+    for pv in qs[:60]:
+        mov = pv.movimentacao
+        itens_mov = list(mov.itens.all())
+        qtd_pecas = sum(abs(it.quantidade or Decimal('0')) for it in itens_mov)
+        total = abs(mov.vr_total_liquido or Decimal('0'))
+        if total == 0 and itens_mov:
+            total = sum(abs(it.quantidade or Decimal('0')) * (it.vr_unitario_bruto or Decimal('0')) for it in itens_mov)
+
+        linhas_msg = [f'Condicional #{mov.pk_chave} - {mov.pessoa.nome if mov.pessoa_id else "Cliente"}']
+        for it in itens_mov[:15]:
+            q_it = abs(it.quantidade or Decimal('0'))
+            v_it = it.vr_unitario_bruto or Decimal('0')
+            linhas_msg.append(f'- {q_it:.0f}x {it.produto.nome} (R$ {v_it:.2f})')
+        linhas_msg.append(f'Total: R$ {total:.2f}')
+        msg_wa = '\n'.join(linhas_msg)
+
+        lista.append({
+            'pv': pv,
+            'mov': mov,
+            'qtd_itens': len(itens_mov),
+            'qtd_pecas': qtd_pecas,
+            'total': total,
+            'whatsapp_url': _wa_link_pessoa(mov.pessoa, msg_wa),
+        })
+
+    return render(request, 'mobile/condicionais_list.html', {
+        'aba_ativa': 'vendas',
+        'condicionais': lista,
+        'filtro_status': status,
+        'filtro_numero': numero,
+        'filtro_cliente': cliente_q,
+        'filtro_data_ini': request.GET.get('data_ini') or '',
+        'filtro_data_fim': request.GET.get('data_fim') or '',
     })
 
 
@@ -278,12 +366,15 @@ def mobile_pedido_view(request):
             local = LocalEstoque.objects.filter(ativo=True).first() or LocalEstoque.objects.first()
 
             bruto = Decimal('0.00')
+            desconto_itens = Decimal('0.00')
             for row in itens_raw:
                 qtd = max(Decimal('0.01'), _dec(row.get('quantidade'), '1'))
                 preco = max(Decimal('0.00'), _dec(row.get('preco'), '0'))
+                desc_it = max(Decimal('0.00'), _dec(row.get('desconto'), '0'))
                 bruto += qtd * preco
+                desconto_itens += desc_it
 
-            ok_desc, msg_desc = validar_desconto_usuario(request.user, bruto, desconto_geral)
+            ok_desc, msg_desc = validar_desconto_usuario(request.user, bruto, desconto_itens + desconto_geral)
             if not ok_desc:
                 return JsonResponse({'erro': msg_desc}, status=403)
 
@@ -303,10 +394,12 @@ def mobile_pedido_view(request):
                     condicao_pagamento=condicao,
                     observacoes=obs,
                 )
+                linhas_wa = [f'Pedido de Venda {pedido.numero_formatado} - {cliente.nome}']
                 for row in itens_raw:
                     prod = get_object_or_404(Produto, pk_chave=row['produto_id'])
                     qtd = max(Decimal('0.01'), _dec(row.get('quantidade'), '1'))
                     v_unit = max(Decimal('0.00'), _dec(row.get('preco'), str(prod.preco_venda)))
+                    v_desc = max(Decimal('0.00'), _dec(row.get('desconto'), '0'))
                     ItemMovimentacaoEstoque.objects.create(
                         movimentacao=mov,
                         produto=prod,
@@ -314,17 +407,24 @@ def mobile_pedido_view(request):
                         quantidade=-qtd,
                         vr_unitario_bruto=v_unit,
                         vr_unitario_liquido=v_unit,
-                        vr_desconto_total=Decimal('0.00'),
+                        vr_desconto_total=v_desc,
                         vr_acrescimo_total=Decimal('0.00'),
                         observacao=f'Pedido Mobile #{pedido.pk_chave}',
                     )
+                    desc_txt = f' (-R$ {v_desc:.2f})' if v_desc > 0 else ''
+                    linhas_wa.append(f'- {qtd:.0f}x {prod.nome} R$ {v_unit:.2f}{desc_txt}')
                 mov.recalcular_totais()
                 mov.save(update_fields=['vr_total_bruto', 'vr_total_liquido'])
+
+            total_liq = abs(mov.vr_total_liquido or Decimal('0'))
+            linhas_wa.append(f'Total Líquido: R$ {total_liq:.2f}')
+            wa_url = _wa_link_pessoa(cliente, '\n'.join(linhas_wa))
 
             return JsonResponse({
                 'sucesso': True,
                 'pedido_id': pedido.pk_chave,
                 'numero': pedido.numero_formatado,
+                'whatsapp_url': wa_url,
                 'redirect_url': reverse('servicos:pedido_detail', args=[pedido.pk_chave]),
             })
         except Exception as exc:
@@ -333,14 +433,67 @@ def mobile_pedido_view(request):
     vendedores = Pessoa.objects.filter(
         Q(vendedor=True) | Q(funcionario=True, detalhes_funcionario__e_vendedor=True)
     ).distinct().order_by('nome')[:50]
-    clientes = Pessoa.objects.filter(cliente=True, inativo=False).order_by('nome')[:100]
     formas = TipoPagamento.objects.filter(ativo=True).order_by('tipo_pagamento')
 
     return render(request, 'mobile/pedido.html', {
         'aba_ativa': 'vendas',
         'vendedores': vendedores,
-        'clientes': clientes,
         'formas': formas,
+    })
+
+
+@login_required
+def mobile_pedidos_list_view(request):
+    perms = obter_permissoes_usuario(request.user)
+    if not perms['pode_comercial']:
+        return _bloquear_sem_permissao(request, 'COMERCIAL')
+
+    status = (request.GET.get('status') or 'TODOS').strip().upper()
+    numero = (request.GET.get('numero') or '').strip()
+    cliente_q = (request.GET.get('cliente') or '').strip()
+    data_ini = _parse_date_opt(request.GET.get('data_ini'))
+    data_fim = _parse_date_opt(request.GET.get('data_fim'))
+
+    qs = PedidoVenda.objects.select_related(
+        'movimentacao', 'movimentacao__pessoa', 'movimentacao__vendedor', 'forma_pagamento'
+    ).prefetch_related('movimentacao__itens__produto').order_by('-pk_chave')
+
+    if status in ('RASCUNHO', 'CONFIRMADO', 'CANCELADO'):
+        qs = qs.filter(situacao=status)
+    if numero and numero.isdigit():
+        qs = qs.filter(pk_chave=int(numero))
+    if cliente_q:
+        qs = qs.filter(movimentacao__pessoa__nome__icontains=cliente_q)
+    if data_ini:
+        qs = qs.filter(movimentacao__data__gte=data_ini)
+    if data_fim:
+        qs = qs.filter(movimentacao__data__lte=data_fim)
+
+    lista = []
+    for ped in qs[:60]:
+        mov = ped.movimentacao
+        itens_mov = list(mov.itens.all())
+        total = abs(mov.vr_total_liquido or Decimal('0'))
+        linhas_msg = [f'Pedido {ped.numero_formatado} - {mov.pessoa.nome if mov.pessoa_id else "Cliente"}']
+        for it in itens_mov[:15]:
+            linhas_msg.append(f'- {abs(it.quantidade or 0):.0f}x {it.produto.nome} (R$ {it.vr_unitario_bruto:.2f})')
+        linhas_msg.append(f'Total: R$ {total:.2f}')
+        lista.append({
+            'pedido': ped,
+            'mov': mov,
+            'qtd_itens': len(itens_mov),
+            'total': total,
+            'whatsapp_url': _wa_link_pessoa(mov.pessoa, '\n'.join(linhas_msg)),
+        })
+
+    return render(request, 'mobile/pedidos_list.html', {
+        'aba_ativa': 'vendas',
+        'pedidos': lista,
+        'filtro_status': status,
+        'filtro_numero': numero,
+        'filtro_cliente': cliente_q,
+        'filtro_data_ini': request.GET.get('data_ini') or '',
+        'filtro_data_fim': request.GET.get('data_fim') or '',
     })
 
 
@@ -532,21 +685,33 @@ def mobile_financeiro_view(request):
         except Exception as exc:
             messages.error(request, f'Erro ao lançar despesa: {exc}')
 
-    receber = TituloFinanceiro.objects.filter(
-        tipo='R', situacao__in=['ABERTO', 'ATRASADO', 'PARCIAL']
-    ).select_related('pessoa').order_by('data_vencimento')[:40]
+    q_fin = (request.GET.get('q') or '').strip()
+    data_ini = _parse_date_opt(request.GET.get('data_ini'))
+    data_fim = _parse_date_opt(request.GET.get('data_fim'))
+    sit_filtro = (request.GET.get('situacao') or 'ABERTO').strip().upper()
 
-    pagar = TituloFinanceiro.objects.filter(
-        tipo='P', situacao__in=['ABERTO', 'ATRASADO', 'PARCIAL']
-    ).select_related('pessoa').order_by('data_vencimento')[:40]
+    def _filtrar_titulos(tipo_code):
+        qs = TituloFinanceiro.objects.filter(tipo=tipo_code).select_related('pessoa')
+        if sit_filtro == 'ABERTO':
+            qs = qs.filter(situacao__in=['ABERTO', 'ATRASADO', 'PARCIAL'])
+        elif sit_filtro == 'PAGO':
+            qs = qs.filter(situacao='PAGO')
+        if q_fin:
+            qs = qs.filter(Q(pessoa__nome__icontains=q_fin) | Q(numero_documento__icontains=q_fin))
+        if data_ini:
+            qs = qs.filter(data_vencimento__gte=data_ini)
+        if data_fim:
+            qs = qs.filter(data_vencimento__lte=data_fim)
+        return qs.order_by('data_vencimento', '-pk_chave')
 
-    total_receber = TituloFinanceiro.objects.filter(
-        tipo='R', situacao__in=['ABERTO', 'ATRASADO', 'PARCIAL']
-    ).aggregate(t=Sum('valor_saldo'))['t'] or Decimal('0')
+    qs_receber = _filtrar_titulos('R')
+    qs_pagar = _filtrar_titulos('P')
 
-    total_pagar = TituloFinanceiro.objects.filter(
-        tipo='P', situacao__in=['ABERTO', 'ATRASADO', 'PARCIAL']
-    ).aggregate(t=Sum('valor_saldo'))['t'] or Decimal('0')
+    receber = qs_receber[:60]
+    pagar = qs_pagar[:60]
+
+    total_receber = qs_receber.aggregate(t=Sum('valor_saldo'))['t'] or Decimal('0')
+    total_pagar = qs_pagar.aggregate(t=Sum('valor_saldo'))['t'] or Decimal('0')
 
     contas = ContaBancaria.objects.all()
     fornecedores = Pessoa.objects.filter(fornecedor=True, inativo=False).order_by('nome')[:80]
@@ -561,4 +726,92 @@ def mobile_financeiro_view(request):
         'total_pagar': total_pagar,
         'contas': contas,
         'fornecedores': fornecedores,
+        'filtro_q': q_fin,
+        'filtro_data_ini': request.GET.get('data_ini') or '',
+        'filtro_data_fim': request.GET.get('data_fim') or '',
+        'filtro_situacao': sit_filtro,
+    })
+
+
+@login_required
+def mobile_titulo_detail_view(request, pk):
+    perms = obter_permissoes_usuario(request.user)
+    if not perms['pode_financeiro']:
+        return _bloquear_sem_permissao(request, 'FINANCEIRO')
+
+    titulo = get_object_or_404(
+        TituloFinanceiro.objects.select_related('pessoa', 'tipo_pagamento'),
+        pk_chave=pk,
+    )
+    hoje = timezone.localdate()
+
+    if request.method == 'POST' and request.POST.get('acao') == 'baixar':
+        valor_baixa = _dec(request.POST.get('valor_pago'), str(titulo.valor_saldo))
+        conta_id = request.POST.get('conta_bancaria_id') or None
+        if valor_baixa <= 0:
+            messages.error(request, 'Informe um valor de baixa maior que zero.')
+        else:
+            with transaction.atomic():
+                novo_pago = (titulo.valor_pago or Decimal('0')) + valor_baixa
+                novo_saldo = max(Decimal('0.00'), (titulo.valor_documento or Decimal('0')) - novo_pago)
+                titulo.valor_pago = novo_pago
+                titulo.valor_saldo = novo_saldo
+                titulo.data_pagamento = hoje
+                titulo.situacao = 'PAGO' if novo_saldo <= Decimal('0.00') else 'PARCIAL'
+                titulo.save(update_fields=['valor_pago', 'valor_saldo', 'data_pagamento', 'situacao'])
+
+                if conta_id:
+                    conta = ContaBancaria.objects.filter(pk=conta_id).first()
+                    if conta:
+                        MovimentacaoBancaria.objects.create(
+                            conta_bancaria=conta,
+                            tipo='C' if titulo.tipo == 'R' else 'D',
+                            data_movimento=hoje,
+                            valor=valor_baixa,
+                            descricao=f'Baixa Mobile Título #{titulo.pk_chave} ({titulo.numero_documento or ""})',
+                            titulo_financeiro=titulo,
+                            usuario=request.user,
+                        )
+                        conta.recalcular_saldo()
+
+                registrar_auditoria(
+                    acao='BAIXA',
+                    modulo='FINANCEIRO',
+                    descricao=f'Baixa mobile de R$ {valor_baixa:.2f} no título #{titulo.pk_chave}.',
+                    modelo='TituloFinanceiro',
+                    objeto_id=titulo.pk_chave,
+                )
+            messages.success(request, f'Baixa de R$ {valor_baixa:.2f} registrada com sucesso!')
+        return redirect('core:mobile_titulo_detail', pk=titulo.pk_chave)
+
+    boleto = BoletoBancario.objects.filter(
+        titulo_financeiro=titulo
+    ).order_by('-pk_chave').first()
+    boleto_pdf_url = ''
+    if boleto:
+        boleto_pdf_url = request.build_absolute_uri(
+            reverse('core:portal_boleto_pdf', args=[gerar_token_portal('boleto', boleto.pk_chave)])
+        )
+
+    wa_cobranca = ''
+    if titulo.tipo == 'R':
+        venc_fmt = titulo.data_vencimento.strftime('%d/%m/%Y') if titulo.data_vencimento else ''
+        msg = (
+            f'Olá {titulo.pessoa.nome if titulo.pessoa_id else "Cliente"}, '
+            f'lembrando do título {titulo.numero_documento or titulo.pk_chave} '
+            f'(venc. {venc_fmt}) no valor de R$ {titulo.valor_saldo:.2f}.'
+        )
+        if boleto and boleto.linha_digitavel:
+            msg += '\nLinha digitável: ' + boleto.linha_digitavel
+        if boleto_pdf_url:
+            msg += '\n2ª via PDF: ' + boleto_pdf_url
+        wa_cobranca = _wa_link_pessoa(titulo.pessoa, msg)
+
+    return render(request, 'mobile/titulo_detail.html', {
+        'aba_ativa': 'financeiro',
+        'titulo': titulo,
+        'boleto': boleto,
+        'boleto_pdf_url': boleto_pdf_url,
+        'wa_cobranca': wa_cobranca,
+        'contas': ContaBancaria.objects.all(),
     })

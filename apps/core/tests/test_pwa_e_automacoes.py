@@ -219,3 +219,72 @@ class PwaMobileEAutomacoesTest(TestCase):
         call_command('disparar_regua_cobranca')
         self.assertEqual(len(mail.outbox), 1)
         self.assertTrue(LogAutomacao.objects.filter(tipo='REGUA_COBRANCA', sucesso=True).exists())
+
+    def test_05_mobile_listagens_filtros_desconto_item_e_titulo_detail(self):
+        self.client.force_login(self.admin)
+        hoje = timezone.localdate()
+
+        # 1. Cria condicional e verifica listagem/filtros mobile
+        r_cond = self.client.post(
+            reverse('cadastros:condicional_criar'),
+            data=json.dumps({
+                'cliente_id': self.cliente.pk,
+                'vendedor_id': self.cliente.pk,
+                'itens': [{'produto_id': self.produto.pk_chave, 'quantidade': 1, 'preco': 100}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_cond.status_code, 200)
+        cond_id = r_cond.json()['condicional_id']
+
+        r_cond_list = self.client.get(
+            reverse('core:mobile_condicionais_list')
+            + f'?status=ABERTO&numero={cond_id}&cliente=Cliente&data_ini={hoje.isoformat()}'
+        )
+        self.assertEqual(r_cond_list.status_code, 200)
+        self.assertIn(f'Condicional #{cond_id}', r_cond_list.content.decode('utf-8'))
+
+        # 2. Pedido mobile com desconto por item e listagem
+        r_ped = self.client.post(
+            reverse('core:mobile_pedido'),
+            data=json.dumps({
+                'cliente_id': self.cliente.pk,
+                'desconto_total': '0',
+                'itens': [{'produto_id': self.produto.pk_chave, 'quantidade': 2, 'preco': 100, 'desconto': 15}],
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_ped.status_code, 200)
+        data_ped = r_ped.json()
+        self.assertTrue(data_ped['sucesso'])
+        self.assertIn('wa.me', data_ped['whatsapp_url'])
+
+        r_ped_list = self.client.get(reverse('core:mobile_pedidos_list') + '?cliente=Cliente')
+        self.assertEqual(r_ped_list.status_code, 200)
+        self.assertIn(data_ped['numero'], r_ped_list.content.decode('utf-8'))
+
+        # 3. Financeiro filtros + Detalhes do título + Baixa rápida
+        tit = TituloFinanceiro.objects.create(
+            tipo='R',
+            pessoa=self.cliente,
+            numero_documento='TIT-MOB-1',
+            data_emissao=hoje,
+            data_vencimento=hoje,
+            valor_documento=Decimal('250.00'),
+            valor_saldo=Decimal('250.00'),
+            situacao='ABERTO',
+        )
+        r_fin = self.client.get(
+            reverse('core:mobile_financeiro')
+            + f'?aba=receber&q=Cliente&data_ini={hoje.isoformat()}&data_fim={hoje.isoformat()}'
+        )
+        self.assertEqual(r_fin.status_code, 200)
+        self.assertIn('TIT-MOB-1', r_fin.content.decode('utf-8'))
+
+        url_det = reverse('core:mobile_titulo_detail', args=[tit.pk_chave])
+        self.assertEqual(self.client.get(url_det).status_code, 200)
+        r_baixa = self.client.post(url_det, data={'acao': 'baixar', 'valor_pago': '250.00'})
+        self.assertEqual(r_baixa.status_code, 302)
+        tit.refresh_from_db()
+        self.assertEqual(tit.situacao, 'PAGO')
+        self.assertEqual(tit.valor_saldo, Decimal('0.00'))

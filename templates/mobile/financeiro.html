@@ -7,21 +7,44 @@
     <!-- Resumo -->
     <div class="grid grid-cols-2 gap-3">
         <div class="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-sm">
-            <p class="text-[11px] font-bold uppercase text-emerald-700">A Receber</p>
+            <p class="text-[11px] font-bold uppercase text-emerald-700">A Receber (Filtro)</p>
             <p class="text-lg font-extrabold text-emerald-700 mt-0.5">R$ {{ total_receber|floatformat:2 }}</p>
         </div>
         <div class="bg-white rounded-2xl border border-red-200 p-3.5 shadow-sm">
-            <p class="text-[11px] font-bold uppercase text-red-600">A Pagar</p>
+            <p class="text-[11px] font-bold uppercase text-red-600">A Pagar (Filtro)</p>
             <p class="text-lg font-extrabold text-red-600 mt-0.5">R$ {{ total_pagar|floatformat:2 }}</p>
         </div>
     </div>
 
     <!-- Abas -->
     <div class="grid grid-cols-3 bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-xs font-bold">
-        <a href="?aba=receber" class="py-2 text-center rounded-lg {% if sub_aba == 'receber' %}bg-emerald-600 text-white{% else %}text-slate-500{% endif %}">A Receber</a>
-        <a href="?aba=pagar" class="py-2 text-center rounded-lg {% if sub_aba == 'pagar' %}bg-red-600 text-white{% else %}text-slate-500{% endif %}">A Pagar</a>
+        <a href="?aba=receber&q={{ filtro_q }}&data_ini={{ filtro_data_ini }}&data_fim={{ filtro_data_fim }}&situacao={{ filtro_situacao }}"
+           class="py-2 text-center rounded-lg {% if sub_aba == 'receber' %}bg-emerald-600 text-white{% else %}text-slate-500{% endif %}">A Receber</a>
+        <a href="?aba=pagar&q={{ filtro_q }}&data_ini={{ filtro_data_ini }}&data_fim={{ filtro_data_fim }}&situacao={{ filtro_situacao }}"
+           class="py-2 text-center rounded-lg {% if sub_aba == 'pagar' %}bg-red-600 text-white{% else %}text-slate-500{% endif %}">A Pagar</a>
         <a href="?aba=despesa" class="py-2 text-center rounded-lg {% if sub_aba == 'despesa' %}bg-blue-600 text-white{% else %}text-slate-500{% endif %}">+ Despesa</a>
     </div>
+
+    {% if sub_aba != 'despesa' %}
+    <!-- Filtros por Cliente/Fornecedor, Período e Situação -->
+    <form method="get" class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2">
+        <input type="hidden" name="aba" value="{{ sub_aba }}">
+        <input type="text" name="q" value="{{ filtro_q }}" placeholder="Buscar cliente, fornecedor ou nº documento..."
+               class="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl">
+        <div class="grid grid-cols-3 gap-2">
+            <select name="situacao" class="px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+                <option value="ABERTO" {% if filtro_situacao == 'ABERTO' %}selected{% endif %}>Em Aberto</option>
+                <option value="PAGO" {% if filtro_situacao == 'PAGO' %}selected{% endif %}>Pagos</option>
+                <option value="TODOS" {% if filtro_situacao == 'TODOS' %}selected{% endif %}>Todos</option>
+            </select>
+            <input type="date" name="data_ini" value="{{ filtro_data_ini }}" class="px-2 py-2 text-[11px] border border-slate-300 rounded-xl">
+            <input type="date" name="data_fim" value="{{ filtro_data_fim }}" class="px-2 py-2 text-[11px] border border-slate-300 rounded-xl">
+        </div>
+        <button type="submit" class="w-full py-2 bg-slate-800 text-white rounded-xl text-xs font-bold">
+            <i class="fas fa-filter mr-1"></i>Filtrar Títulos
+        </button>
+    </form>
+    {% endif %}
 
     {% if sub_aba == 'despesa' %}
     <!-- Lançar Despesa Rápida -->
@@ -74,30 +97,40 @@
     {% elif sub_aba == 'pagar' %}
     <div class="space-y-2">
         {% for t in pagar %}
-        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+        <a href="{% url 'core:mobile_titulo_detail' t.pk_chave %}"
+           class="block bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2 active:scale-[0.99] transition">
             <div class="min-w-0">
                 <p class="text-xs font-bold text-slate-800 truncate">{{ t.pessoa.nome|default:"Despesa" }}</p>
                 <p class="text-[11px] text-slate-500">{{ t.numero_documento|default:"—" }} · Venc. {{ t.data_vencimento|date:"d/m/Y" }}</p>
+                <span class="inline-block mt-0.5 text-[10px] font-bold {% if t.situacao == 'PAGO' %}text-emerald-700{% else %}text-amber-700{% endif %}">{{ t.get_situacao_display }}</span>
             </div>
-            <strong class="text-sm text-red-600 shrink-0">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
-        </div>
+            <div class="text-right shrink-0">
+                <strong class="text-sm text-red-600 block">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
+                <span class="text-[10px] text-slate-400">Detalhes →</span>
+            </div>
+        </a>
         {% empty %}
-        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a pagar em aberto.</div>
+        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a pagar encontrada.</div>
         {% endfor %}
     </div>
 
     {% else %}
     <div class="space-y-2">
         {% for t in receber %}
-        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2">
+        <a href="{% url 'core:mobile_titulo_detail' t.pk_chave %}"
+           class="block bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex items-center justify-between gap-2 active:scale-[0.99] transition">
             <div class="min-w-0">
                 <p class="text-xs font-bold text-slate-800 truncate">{{ t.pessoa.nome|default:"Cliente" }}</p>
                 <p class="text-[11px] text-slate-500">{{ t.numero_documento|default:"—" }} · Venc. {{ t.data_vencimento|date:"d/m/Y" }}</p>
+                <span class="inline-block mt-0.5 text-[10px] font-bold {% if t.situacao == 'PAGO' %}text-emerald-700{% else %}text-amber-700{% endif %}">{{ t.get_situacao_display }}</span>
             </div>
-            <strong class="text-sm text-emerald-700 shrink-0">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
-        </div>
+            <div class="text-right shrink-0">
+                <strong class="text-sm text-emerald-700 block">R$ {{ t.valor_saldo|floatformat:2 }}</strong>
+                <span class="text-[10px] text-slate-400">Detalhes →</span>
+            </div>
+        </a>
         {% empty %}
-        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a receber em aberto.</div>
+        <div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400">Nenhuma conta a receber encontrada.</div>
         {% endfor %}
     </div>
     {% endif %}

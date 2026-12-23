@@ -4,27 +4,58 @@
 
 {% block content %}
 <div x-data="condicionalMobile()" class="space-y-4">
-    <!-- Alternar Condicional / Pedido -->
-    <div class="grid grid-cols-2 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
-        <a href="{% url 'core:mobile_condicional' %}" class="py-2 text-center rounded-lg text-xs font-extrabold bg-amber-500 text-white">
-            <i class="fas fa-clipboard-list mr-1"></i>Condicional
-        </a>
-        <a href="{% url 'core:mobile_pedido' %}" class="py-2 text-center rounded-lg text-xs font-bold text-slate-500">
-            <i class="fas fa-cart-plus mr-1"></i>Pedido / Venda
-        </a>
+    <!-- Navegação Comercial Mobile -->
+    <div class="grid grid-cols-4 bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-[11px] font-bold">
+        <a href="{% url 'core:mobile_condicional' %}" class="py-2 text-center rounded-lg bg-amber-500 text-white">+ Cond.</a>
+        <a href="{% url 'core:mobile_condicionais_list' %}" class="py-2 text-center rounded-lg text-slate-500">Condicionais</a>
+        <a href="{% url 'core:mobile_pedido' %}" class="py-2 text-center rounded-lg text-slate-500">+ Pedido</a>
+        <a href="{% url 'core:mobile_pedidos_list' %}" class="py-2 text-center rounded-lg text-slate-500">Pedidos</a>
     </div>
 
-    <!-- Cliente e Vendedor -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
-        <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Cliente *</label>
-            <select x-model="clienteId" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
-                <option value="">Selecione o cliente...</option>
-                {% for cli in clientes %}
-                <option value="{{ cli.pk }}">{{ cli.nome }}</option>
-                {% endfor %}
-            </select>
+    <!-- Card de Sucesso com Compartilhar WhatsApp -->
+    <div x-show="ultimoCondicionalId" x-cloak class="bg-emerald-50 border border-emerald-300 rounded-2xl p-4 shadow-sm space-y-2.5">
+        <p class="text-sm font-extrabold text-emerald-900">
+            <i class="fas fa-check-circle text-emerald-600 mr-1"></i>Condicional #<span x-text="ultimoCondicionalId"></span> salvo!
+        </p>
+        <div class="flex gap-2">
+            <a :href="ultimoWhatsappUrl" target="_blank" rel="noopener"
+               class="flex-1 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-extrabold text-center">
+                <i class="fab fa-whatsapp mr-1"></i>Compartilhar no WhatsApp
+            </a>
+            <a href="{% url 'core:mobile_condicionais_list' %}"
+               class="px-3.5 py-2.5 bg-white border border-emerald-300 text-emerald-800 rounded-xl text-xs font-bold">
+                Ver Lista
+            </a>
         </div>
+    </div>
+
+    <!-- Cliente (Autocomplete digitável) e Vendedor -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="relative">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Cliente *</label>
+            <div x-show="!clienteId" class="flex gap-1.5">
+                <input type="text" x-model="buscaCliente" @input.debounce.250ms="buscarClientes()"
+                       placeholder="Digite o nome ou CPF/CNPJ do cliente..."
+                       class="flex-1 px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
+            </div>
+            <div x-show="clienteId" x-cloak class="flex items-center justify-between px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-xl">
+                <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-blue-900 truncate" x-text="clienteNome"></p>
+                    <p class="text-[10px] text-blue-700" x-text="clienteTelefone || 'Sem telefone'"></p>
+                </div>
+                <button type="button" @click="limparCliente()" class="text-xs font-bold text-red-600 px-2 py-1">Trocar</button>
+            </div>
+            <div x-show="clientesEncontrados.length > 0 && !clienteId" x-cloak
+                 class="mt-1 divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-44 overflow-y-auto bg-white shadow-md">
+                <template x-for="c in clientesEncontrados" :key="c.chave">
+                    <button type="button" @click="selecionarCliente(c)" class="w-full text-left px-3 py-2 hover:bg-blue-50">
+                        <p class="text-xs font-bold text-slate-800" x-text="c.nome"></p>
+                        <p class="text-[10px] text-slate-400" x-text="(c.cpf_cnpj || '') + (c.telefone ? ' · ' + c.telefone : '')"></p>
+                    </button>
+                </template>
+            </div>
+        </div>
+
         <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Vendedor *</label>
             <select x-model="vendedorId" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
@@ -38,14 +69,12 @@
 
     <!-- Leitor de Etiqueta pela Câmera + Busca -->
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
-        <div class="flex gap-2">
-            <button type="button" @click="toggleCamera()"
-                    :class="cameraAtiva ? 'bg-red-600' : 'bg-blue-600'"
-                    class="flex-1 py-3 text-white rounded-xl font-extrabold text-sm shadow-sm active:scale-95 transition">
-                <i class="fas mr-1.5" :class="cameraAtiva ? 'fa-stop' : 'fa-camera'"></i>
-                <span x-text="cameraAtiva ? 'Fechar Câmera' : 'Ler Etiqueta (Câmera)'"></span>
-            </button>
-        </div>
+        <button type="button" @click="toggleCamera()"
+                :class="cameraAtiva ? 'bg-red-600' : 'bg-blue-600'"
+                class="w-full py-3 text-white rounded-xl font-extrabold text-sm shadow-sm active:scale-95 transition">
+            <i class="fas mr-1.5" :class="cameraAtiva ? 'fa-stop' : 'fa-camera'"></i>
+            <span x-text="cameraAtiva ? 'Fechar Câmera' : 'Ler Etiqueta (Câmera)'"></span>
+        </button>
 
         <div x-show="cameraAtiva" x-cloak class="rounded-xl overflow-hidden border border-slate-300 bg-black">
             <div id="leitorCameraCond" class="w-full"></div>
@@ -53,7 +82,7 @@
 
         <div class="flex gap-2">
             <input type="text" x-model="busca" @keydown.enter.prevent="buscarProduto()"
-                   placeholder="Ou digite código/nome do produto..."
+                   placeholder="Digite código, EAN ou nome do produto..."
                    class="flex-1 px-3 py-2.5 text-sm border border-slate-300 rounded-xl">
             <button type="button" @click="buscarProduto()" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-bold">
                 <i class="fas fa-search"></i>
@@ -63,10 +92,7 @@
         <div x-show="resultados.length > 0" x-cloak class="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
             <template x-for="p in resultados" :key="p.id">
                 <button type="button" @click="adicionarProduto(p)" class="w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-xs font-bold text-slate-800 truncate" x-text="p.nome"></p>
-                        <p class="text-[11px] text-slate-400" x-text="p.codigo_barras || p.referencia || ''"></p>
-                    </div>
+                    <span class="text-xs font-bold text-slate-800 truncate" x-text="p.nome"></span>
                     <span class="text-xs font-extrabold text-blue-700 shrink-0" x-text="'R$ ' + Number(p.preco || 0).toFixed(2)"></span>
                 </button>
             </template>
@@ -121,6 +147,10 @@
 function condicionalMobile() {
     return {
         clienteId: '',
+        clienteNome: '',
+        clienteTelefone: '',
+        buscaCliente: '',
+        clientesEncontrados: [],
         vendedorId: '',
         busca: '',
         resultados: [],
@@ -132,7 +162,28 @@ function condicionalMobile() {
         salvando: false,
         mensagem: '',
         erro: false,
+        ultimoCondicionalId: '',
+        ultimoWhatsappUrl: '',
 
+        async buscarClientes() {
+            const q = (this.buscaCliente || '').trim();
+            if (q.length < 2) { this.clientesEncontrados = []; return; }
+            const resp = await fetch(`{% url 'cadastros:api_pessoas' %}?q=${encodeURIComponent(q)}`);
+            const data = await resp.json();
+            this.clientesEncontrados = data.results || [];
+        },
+        selecionarCliente(c) {
+            this.clienteId = c.chave;
+            this.clienteNome = c.nome;
+            this.clienteTelefone = c.telefone || '';
+            this.clientesEncontrados = [];
+            this.buscaCliente = '';
+        },
+        limparCliente() {
+            this.clienteId = '';
+            this.clienteNome = '';
+            this.clienteTelefone = '';
+        },
         totalQtd() {
             return this.itens.reduce((acc, i) => acc + Number(i.quantidade || 0), 0);
         },
@@ -165,11 +216,7 @@ function condicionalMobile() {
             const resp = await fetch(`{% url 'cadastros:pdv_buscar' %}?q=${encodeURIComponent(q)}`);
             const data = await resp.json();
             const lista = data.produtos || (data.produto ? [data.produto] : []);
-            if (termoForcado && lista.length >= 1) {
-                this.adicionarProduto(lista[0]);
-                this.erro = false;
-                this.mensagem = `Adicionado: ${lista[0].nome}`;
-            } else if (lista.length === 1) {
+            if (lista.length === 1 || (termoForcado && lista.length >= 1)) {
                 this.adicionarProduto(lista[0]);
                 this.erro = false;
                 this.mensagem = `Adicionado: ${lista[0].nome}`;
@@ -219,6 +266,8 @@ function condicionalMobile() {
             }
             this.salvando = true;
             this.mensagem = '';
+            const itensSnapshot = [...this.itens];
+            const totalSnapshot = this.totalValor();
             try {
                 const resp = await fetch("{% url 'cadastros:condicional_criar' %}", {
                     method: 'POST',
@@ -226,7 +275,7 @@ function condicionalMobile() {
                     body: JSON.stringify({
                         cliente_id: this.clienteId,
                         vendedor_id: this.vendedorId,
-                        itens: this.itens.map(i => ({
+                        itens: itensSnapshot.map(i => ({
                             produto_id: i.produto_id,
                             quantidade: i.quantidade,
                             preco: i.preco,
@@ -236,7 +285,14 @@ function condicionalMobile() {
                 const data = await resp.json();
                 if (data.sucesso) {
                     this.erro = false;
-                    this.mensagem = `Condicional #${data.condicional_id} salvo com sucesso!`;
+                    this.ultimoCondicionalId = data.condicional_id;
+                    const linhas = [`Condicional #${data.condicional_id} - ${this.clienteNome}`];
+                    itensSnapshot.forEach(i => linhas.push(`- ${i.quantidade}x ${i.nome} (R$ ${Number(i.preco).toFixed(2)})`));
+                    linhas.push(`Total: R$ ${totalSnapshot.toFixed(2)}`);
+                    let tel = (this.clienteTelefone || '').replace(/\D/g, '');
+                    if (tel && !tel.startsWith('55')) tel = '55' + tel;
+                    const txt = encodeURIComponent(linhas.join('\n'));
+                    this.ultimoWhatsappUrl = tel ? `https://wa.me/${tel}?text=${txt}` : `https://wa.me/?text=${txt}`;
                     this.itens = [];
                 } else {
                     this.erro = true;

@@ -17,10 +17,13 @@ urlpatterns = [
     # App Mobile Profissional (/m/)
     path('m/', views_pwa.mobile_home_view, name='mobile_home'),
     path('m/condicional/', views_pwa.mobile_condicional_view, name='mobile_condicional'),
+    path('m/condicionais/', views_pwa.mobile_condicionais_list_view, name='mobile_condicionais_list'),
     path('m/pedido/', views_pwa.mobile_pedido_view, name='mobile_pedido'),
+    path('m/pedidos/', views_pwa.mobile_pedidos_list_view, name='mobile_pedidos_list'),
     path('m/os/', views_pwa.mobile_os_list_view, name='mobile_os_list'),
     path('m/os/<int:pk>/', views_pwa.mobile_os_detail_view, name='mobile_os_detail'),
     path('m/financeiro/', views_pwa.mobile_financeiro_view, name='mobile_financeiro'),
+    path('m/financeiro/titulo/<int:pk>/', views_pwa.mobile_titulo_detail_view, name='mobile_titulo_detail'),
     # Segurança & Auditoria
     path('seguranca/perfis/', views_seguranca.seguranca_perfis_view, name='seguranca_perfis'),
     path('seguranca/perfis/salvar/', views_seguranca.perfil_salvar_view, name='perfil_salvar'),

@@ -1,0 +1,103 @@
+{% extends 'mobile/base_mobile.html' %}
+
+{% block header_title %}Detalhes do Título{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <a href="{% url 'core:mobile_financeiro' %}?aba={% if titulo.tipo == 'R' %}receber{% else %}pagar{% endif %}"
+       class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600">
+        <i class="fas fa-arrow-left"></i>Voltar ao Financeiro
+    </a>
+
+    <!-- Card Principal -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if titulo.tipo == 'R' %}bg-emerald-100 text-emerald-800{% else %}bg-red-100 text-red-700{% endif %}">
+                {% if titulo.tipo == 'R' %}Conta a Receber{% else %}Conta a Pagar{% endif %}
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if titulo.situacao == 'PAGO' %}bg-emerald-100 text-emerald-800{% elif titulo.situacao == 'CANCELADO' %}bg-slate-200 text-slate-600{% else %}bg-amber-100 text-amber-800{% endif %}">
+                {{ titulo.get_situacao_display }}
+            </span>
+        </div>
+
+        <div>
+            <p class="text-xs text-slate-400 uppercase font-bold">Pessoa / Favorecido</p>
+            <p class="text-base font-extrabold text-slate-900">{{ titulo.pessoa.nome|default:"Não informado" }}</p>
+            {% if titulo.numero_documento %}
+            <p class="text-xs text-slate-500">Documento: <strong>{{ titulo.numero_documento }}</strong></p>
+            {% endif %}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+            <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Original</p>
+                <p class="text-xs font-extrabold text-slate-800">R$ {{ titulo.valor_documento|floatformat:2 }}</p>
+            </div>
+            <div class="bg-emerald-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-emerald-700 uppercase">Pago</p>
+                <p class="text-xs font-extrabold text-emerald-700">R$ {{ titulo.valor_pago|floatformat:2 }}</p>
+            </div>
+            <div class="bg-blue-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-blue-700 uppercase">Saldo</p>
+                <p class="text-xs font-extrabold text-blue-800">R$ {{ titulo.valor_saldo|floatformat:2 }}</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-2 border-t border-slate-100">
+            <div>Emissão: <strong>{{ titulo.data_emissao|date:"d/m/Y"|default:"—" }}</strong></div>
+            <div>Vencimento: <strong>{{ titulo.data_vencimento|date:"d/m/Y"|default:"—" }}</strong></div>
+            {% if titulo.data_pagamento %}
+            <div>Pagamento: <strong>{{ titulo.data_pagamento|date:"d/m/Y" }}</strong></div>
+            {% endif %}
+            {% if titulo.tipo_pagamento %}
+            <div>Forma: <strong>{{ titulo.tipo_pagamento.nome|default:titulo.tipo_pagamento.tipo_pagamento }}</strong></div>
+            {% endif %}
+        </div>
+
+        {% if wa_cobranca %}
+        <a href="{{ wa_cobranca }}" target="_blank" rel="noopener"
+           class="block w-full py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-extrabold text-center">
+            <i class="fab fa-whatsapp mr-1.5"></i>Enviar Cobrança no WhatsApp
+        </a>
+        {% endif %}
+    </div>
+
+    {% if boleto %}
+    <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-amber-900"><i class="fas fa-barcode mr-1"></i>Boleto Vinculado</span>
+            <a href="{{ boleto_pdf_url }}" target="_blank" class="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-[11px] font-bold">PDF 2ª Via</a>
+        </div>
+        {% if boleto.linha_digitavel %}
+        <p class="text-[11px] font-mono bg-white p-2 rounded-lg border border-amber-200 break-all">{{ boleto.linha_digitavel }}</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if titulo.situacao != 'PAGO' and titulo.situacao != 'CANCELADO' %}
+    <!-- Baixa Rápida -->
+    <form method="post" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="baixar">
+        <h3 class="text-xs font-extrabold uppercase text-slate-600">Registrar Baixa / Pagamento</h3>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Valor da Baixa (R$)</label>
+            <input type="number" step="0.01" min="0.01" name="valor_pago" value="{{ titulo.valor_saldo|stringformat:'f' }}" required
+                   class="w-full px-3 py-2.5 text-sm font-bold border border-slate-300 rounded-xl">
+        </div>
+        <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Conta Bancária (opcional)</label>
+            <select name="conta_bancaria_id" class="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white">
+                <option value="">Sem vínculo bancário</option>
+                {% for c in contas %}
+                <option value="{{ c.pk }}">{{ c.nome_conta }} (R$ {{ c.saldo_atual|floatformat:2 }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-extrabold">
+            <i class="fas fa-check mr-1.5"></i>Confirmar Baixa
+        </button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

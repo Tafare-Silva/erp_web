@@ -550,7 +550,7 @@ def api_buscar_pessoas(request):
     """API: Buscar pessoas para autocomplete com dados completos."""
     termo = request.GET.get('q', '').strip()
     
-    if len(termo) < 3:
+    if len(termo) < 2:
         return JsonResponse({'results': []})
     
     from apps.cadastros.models import Pessoa

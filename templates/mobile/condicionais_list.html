@@ -1,0 +1,73 @@
+{% extends 'mobile/base_mobile.html' %}
+
+{% block header_title %}Condicionais{% endblock %}
+
+{% block content %}
+<div class="space-y-4">
+    <div class="grid grid-cols-4 bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-[11px] font-bold">
+        <a href="{% url 'core:mobile_condicional' %}" class="py-2 text-center rounded-lg text-slate-500">+ Cond.</a>
+        <a href="{% url 'core:mobile_condicionais_list' %}" class="py-2 text-center rounded-lg bg-amber-500 text-white">Condicionais</a>
+        <a href="{% url 'core:mobile_pedido' %}" class="py-2 text-center rounded-lg text-slate-500">+ Pedido</a>
+        <a href="{% url 'core:mobile_pedidos_list' %}" class="py-2 text-center rounded-lg text-slate-500">Pedidos</a>
+    </div>
+
+    <!-- Filtros -->
+    <form method="get" class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+            <input type="text" name="cliente" value="{{ filtro_cliente }}" placeholder="Cliente..."
+                   class="px-3 py-2 text-xs border border-slate-300 rounded-xl">
+            <input type="text" name="numero" value="{{ filtro_numero }}" placeholder="Nº condicional..."
+                   class="px-3 py-2 text-xs border border-slate-300 rounded-xl">
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+            <select name="status" class="px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+                <option value="ABERTO" {% if filtro_status == 'ABERTO' %}selected{% endif %}>Em Aberto</option>
+                <option value="EFETIVADO" {% if filtro_status == 'EFETIVADO' %}selected{% endif %}>Finalizados</option>
+                <option value="TODOS" {% if filtro_status == 'TODOS' %}selected{% endif %}>Todos</option>
+            </select>
+            <input type="date" name="data_ini" value="{{ filtro_data_ini }}" class="px-2 py-2 text-[11px] border border-slate-300 rounded-xl">
+            <input type="date" name="data_fim" value="{{ filtro_data_fim }}" class="px-2 py-2 text-[11px] border border-slate-300 rounded-xl">
+        </div>
+        <button type="submit" class="w-full py-2 bg-slate-800 text-white rounded-xl text-xs font-bold">
+            <i class="fas fa-filter mr-1"></i>Filtrar Condicionais
+        </button>
+    </form>
+
+    <!-- Lista -->
+    <div class="space-y-2.5">
+        {% for item in condicionais %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-extrabold text-slate-900">Condicional #{{ item.mov.pk_chave }}</span>
+                {% if item.pv.efetivada %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Finalizado</span>
+                {% else %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Em Aberto</span>
+                {% endif %}
+            </div>
+            <p class="text-xs font-bold text-slate-700">{{ item.mov.pessoa.nome|default:"Cliente" }}</p>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+                <span>{{ item.mov.data|date:"d/m/Y" }} · {{ item.qtd_itens }} item(ns) ({{ item.qtd_pecas|floatformat:0 }} un.)</span>
+                <strong class="text-sm text-amber-700">R$ {{ item.total|floatformat:2 }}</strong>
+            </div>
+            <div class="flex gap-2 pt-2 border-t border-slate-100">
+                <a href="{{ item.whatsapp_url }}" target="_blank" rel="noopener"
+                   class="flex-1 py-2 bg-green-600 text-white rounded-xl text-xs font-bold text-center">
+                    <i class="fab fa-whatsapp mr-1"></i>Compartilhar
+                </a>
+                {% if not item.pv.efetivada %}
+                <a href="{% url 'cadastros:condicional_devolucao' item.mov.pk_chave %}"
+                   class="px-3 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">
+                    Devolução
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="bg-white rounded-2xl p-8 text-center text-xs text-slate-400">
+            Nenhum condicional encontrado com esses filtros.
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
