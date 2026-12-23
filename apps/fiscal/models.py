@@ -235,6 +235,14 @@ class NFe(models.Model):
     justificativa_contingencia = models.CharField(max_length=255, blank=True, default='', verbose_name='Justificativa Contingência')
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='DIGITACAO', verbose_name='Status')
+    provedor_emissao = models.CharField(
+        max_length=20, blank=True, default='',
+        verbose_name='Provedor Utilizado'
+    )
+    id_externo_provedor = models.CharField(
+        max_length=120, blank=True, default='',
+        verbose_name='ID Externo no Provedor'
+    )
     protocolo = models.CharField(max_length=50, blank=True, verbose_name='Protocolo SEFAZ')
     xml_enviado = models.TextField(blank=True, verbose_name='XML Enviado (Assinado)')
     xml_retorno = models.TextField(blank=True, verbose_name='XML Retorno SEFAZ')

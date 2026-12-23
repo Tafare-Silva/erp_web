@@ -215,6 +215,23 @@ class Empresa(models.Model):
         verbose_name='ID do CSRT',
         help_text='Identificador do CSRT'
     )
+
+    PROVEDOR_FISCAL_CHOICES = [
+        ('SEFAZ_DIRETO', 'Motor Próprio (SEFAZ Direto)'),
+        ('SPEDY', 'Spedy API (Software House)'),
+    ]
+    provedor_fiscal = models.CharField(
+        max_length=20,
+        choices=PROVEDOR_FISCAL_CHOICES,
+        default='SEFAZ_DIRETO',
+        verbose_name='Provedor de Emissão NF-e/NFC-e',
+        help_text='Motor Próprio transmite direto para a SEFAZ; Spedy API usa a Spedy como Software House.'
+    )
+    spedy_api_key = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='Spedy API Key (X-Api-Key)',
+        help_text='Chave de API da Spedy (Sandbox em Homologação ou Produção conforme Ambiente de Destino).'
+    )
     
     # Estoque
     configuracao_estoque_negativo = models.SmallIntegerField(

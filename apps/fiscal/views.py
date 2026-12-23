@@ -457,6 +457,18 @@ def nfe_danfe(request, pk):
         messages.error(request, 'NF-e precisa estar autorizada (ou em contingência NFC-e) para gerar DANFE.')
         return redirect('fiscal:nfe_detail', pk=pk)
 
+    if nfe.provedor_emissao == 'SPEDY' and nfe.id_externo_provedor:
+        try:
+            from .spedy import spedy_baixar_pdf_nfe
+            pdf_bytes = spedy_baixar_pdf_nfe(nfe)
+            prefixo = 'DANFE-NFCE' if nfe.is_nfce else 'DANFE'
+            filename = f'{prefixo}-{nfe.numero}-{nfe.chave_acesso}.pdf'
+            response = HttpResponse(pdf_bytes, content_type='application/pdf')
+            response['Content-Disposition'] = f'inline; filename="{filename}"'
+            return response
+        except Exception:
+            pass
+
     if nfe.is_nfce:
         from .impressao.danfe_nfce import gerar_danfe_nfce_pdf
         pdf_bytes = gerar_danfe_nfce_pdf(nfe)

@@ -310,10 +310,20 @@ class NFeService:
 
         return nfe
 
-    # ===================== OPERAÇÕES SEFAZ =====================
+    # ===================== OPERAÇÕES SEFAZ / PROVEDOR =====================
+
+    @staticmethod
+    def _usar_spedy(nfe: NFe) -> bool:
+        if nfe.provedor_emissao == 'SPEDY' and nfe.id_externo_provedor:
+            return True
+        return getattr(nfe.empresa, 'provedor_fiscal', 'SEFAZ_DIRETO') == 'SPEDY'
 
     @staticmethod
     def autorizar_nfe(nfe_id: int) -> NFe:
+        nfe = NFe.objects.select_related('empresa').get(pk=nfe_id)
+        if NFeService._usar_spedy(nfe):
+            from .spedy import spedy_autorizar_nfe
+            return spedy_autorizar_nfe(nfe_id)
         return _autorizar_nfe(nfe_id)
 
     @staticmethod
@@ -326,6 +336,10 @@ class NFeService:
 
     @staticmethod
     def cancelar_nfe(nfe_id: int, justificativa: str) -> NFe:
+        nfe = NFe.objects.select_related('empresa').get(pk=nfe_id)
+        if nfe.provedor_emissao == 'SPEDY' and nfe.id_externo_provedor:
+            from .spedy import spedy_cancelar_nfe
+            return spedy_cancelar_nfe(nfe_id, justificativa)
         return _cancelar_nfe(nfe_id, justificativa)
 
     @staticmethod
@@ -338,6 +352,10 @@ class NFeService:
 
     @staticmethod
     def consultar_status_sefaz(nfe_id: int) -> dict:
+        nfe = NFe.objects.select_related('empresa').get(pk=nfe_id)
+        if nfe.provedor_emissao == 'SPEDY' and nfe.id_externo_provedor:
+            from .spedy import spedy_consultar_nfe
+            return spedy_consultar_nfe(nfe_id)
         return consultar_situacao_nfe(nfe_id)
 
     @staticmethod

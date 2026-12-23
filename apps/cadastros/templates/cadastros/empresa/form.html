@@ -138,6 +138,26 @@
                     <p class="mt-1 text-xs text-gray-500">Identificador numérico do CSC (ex: 000001)</p>
                 </div>
 
+                <!-- ==================== PROVEDOR DE EMISSÃO (MOTOR PRÓPRIO / SPEDY) ==================== -->
+                <div class="lg:col-span-2 mt-4">
+                    <h4 class="text-base font-semibold text-blue-800 border-b border-blue-200 pb-2 mb-2">
+                        <i class="fas fa-exchange-alt mr-2"></i>Provedor de Emissão NF-e / NFC-e
+                    </h4>
+                    <p class="text-xs text-gray-500 mb-4">
+                        Escolha <strong>Motor Próprio (SEFAZ Direto)</strong> para transmitir usando seu próprio certificado/CSRT, ou <strong>Spedy API</strong> para usar a Spedy como Software House (usa automaticamente Sandbox quando o Ambiente for Homologação).
+                    </p>
+                </div>
+
+                <div>
+                    <label for="{{ form.provedor_fiscal.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-1">Provedor de Emissão</label>
+                    {{ form.provedor_fiscal }}
+                </div>
+                <div>
+                    <label for="{{ form.spedy_api_key.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-1">Spedy API Key (X-Api-Key)</label>
+                    {{ form.spedy_api_key }}
+                    <p class="mt-1 text-xs text-gray-500">Obtida no painel da Spedy em Minha Empresa &gt; Credenciais de API</p>
+                </div>
+
                 <!-- ==================== RESPONSÁVEL TÉCNICO & CSRT ==================== -->
                 <div class="lg:col-span-2 mt-4">
                     <h4 class="text-base font-semibold text-blue-800 border-b border-blue-200 pb-2 mb-2">

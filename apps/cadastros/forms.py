@@ -810,7 +810,8 @@ class EmpresaForm(forms.ModelForm):
             # Vendas
             'dias_vencimento_padrao_orcamento', 'valor_frete_padrao',
             'nao_alterar_valor_frete_padrao',
-            # Responsável Técnico
+            # Responsável Técnico / Provedor
+            'provedor_fiscal', 'spedy_api_key',
             'resp_tec_cnpj', 'resp_tec_contato', 'resp_tec_email', 'resp_tec_fone',
             'resp_tec_csrt', 'resp_tec_csrt_id',
             # PDV
@@ -851,6 +852,8 @@ class EmpresaForm(forms.ModelForm):
             'cliente_padrao': forms.Select(attrs={'style': _S_SEL}),
             'vendedor_padrao': forms.Select(attrs={'style': _S_SEL}),
             'consumidor_final': forms.Select(attrs={'style': _S_SEL}),
+            'provedor_fiscal': forms.Select(attrs={'style': _S_SEL}),
+            'spedy_api_key': forms.TextInput(attrs={'style': _S_MONO, 'placeholder': 'X-Api-Key da Spedy (Sandbox ou Produção)'}),
             'resp_tec_cnpj': forms.TextInput(attrs={'style': _S, 'placeholder': 'CNPJ do desenvolvedor do sistema'}),
             'resp_tec_contato': forms.TextInput(attrs={'style': _S, 'placeholder': 'Nome do contato'}),
             'resp_tec_email': forms.EmailInput(attrs={'style': _S, 'placeholder': 'Email do contato'}),
