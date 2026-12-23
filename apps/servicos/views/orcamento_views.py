@@ -1,13 +1,17 @@
+import json
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.cadastros.models import Empresa
+from apps.cadastros.models import Empresa, Produto
 from apps.servicos.forms import OrcamentoForm, OrcamentoItemForm
-from apps.servicos.models import Orcamento, PedidoVenda
+from apps.servicos.models import ItemOrcamento, Orcamento, PedidoVenda
 from apps.servicos.services.numeracao import proximo_numero
 from apps.servicos.services.orcamento import converter_em_pedido
 from apps.servicos.services.pedido import cancelar_pedido, confirmar_pedido
@@ -55,15 +59,59 @@ def orcamento_list(request):
     })
 
 
+def _serializar_itens_orcamento(orcamento) -> str:
+    if not orcamento or not orcamento.pk:
+        return '[]'
+    dados = []
+    for it in orcamento.itens.select_related('produto').all():
+        dados.append({
+            'produto_id': it.produto_id,
+            'descricao': it.descricao or (it.produto.nome if it.produto_id else ''),
+            'quantidade': float(it.quantidade or 1),
+            'vr_unitario': float(it.vr_unitario or 0),
+            'vr_desconto': float(it.vr_desconto or 0),
+        })
+    return json.dumps(dados)
+
+
+def _salvar_itens_orcamento(orcamento, itens_raw: list):
+    if not isinstance(itens_raw, list):
+        return
+    orcamento.itens.all().delete()
+    for idx, row in enumerate(itens_raw, 1):
+        pid = row.get('produto_id')
+        if not pid:
+            continue
+        prod = Produto.objects.filter(pk_chave=pid).first()
+        if not prod:
+            continue
+        qtd = max(Decimal('0.0001'), _dec_pedido(row.get('quantidade'), '1'))
+        v_unit = max(Decimal('0.00'), _dec_pedido(row.get('vr_unitario'), str(prod.preco_venda or 0)))
+        v_desc = max(Decimal('0.00'), _dec_pedido(row.get('vr_desconto'), '0'))
+        ItemOrcamento.objects.create(
+            orcamento=orcamento,
+            produto=prod,
+            descricao=(row.get('descricao') or prod.nome)[:255],
+            quantidade=qtd,
+            vr_unitario=v_unit,
+            vr_desconto=v_desc,
+            ordem=idx,
+        )
+
+
 @login_required
 def orcamento_create(request):
     if request.method == 'POST':
         form = OrcamentoForm(request.POST)
         if form.is_valid():
-            orcamento = form.save(commit=False)
-            orcamento.numero = proximo_numero('ORC')
-            orcamento.usuario_criacao = request.user
-            orcamento.save()
+            with transaction.atomic():
+                orcamento = form.save(commit=False)
+                orcamento.numero = proximo_numero('ORC')
+                orcamento.usuario_criacao = request.user
+                orcamento.save()
+                if 'itens_json' in request.POST:
+                    itens_raw = json.loads(request.POST.get('itens_json') or '[]')
+                    _salvar_itens_orcamento(orcamento, itens_raw)
             messages.success(request, f'Orçamento {orcamento.numero} criado com sucesso.')
             return redirect('servicos:orcamento_detail', pk=orcamento.pk_chave)
     else:
@@ -73,6 +121,7 @@ def orcamento_create(request):
         'form': form,
         'titulo': 'Novo orçamento',
         'orcamento': None,
+        'itens_json': request.POST.get('itens_json') or '[]' if request.method == 'POST' else '[]',
     })
 
 
@@ -124,12 +173,16 @@ def orcamento_update(request, pk):
     if request.method == 'POST':
         form = OrcamentoForm(request.POST, instance=orcamento)
         if form.is_valid():
-            orcamento = form.save(commit=False)
-            if orcamento.situacao == 'ENVIADO' and not orcamento.enviado_em:
-                orcamento.enviado_em = timezone.now()
-            if orcamento.situacao == 'APROVADO' and not orcamento.aprovado_em:
-                orcamento.aprovado_em = timezone.now()
-            orcamento.save()
+            with transaction.atomic():
+                orcamento = form.save(commit=False)
+                if orcamento.situacao == 'ENVIADO' and not orcamento.enviado_em:
+                    orcamento.enviado_em = timezone.now()
+                if orcamento.situacao == 'APROVADO' and not orcamento.aprovado_em:
+                    orcamento.aprovado_em = timezone.now()
+                orcamento.save()
+                if 'itens_json' in request.POST:
+                    itens_raw = json.loads(request.POST.get('itens_json') or '[]')
+                    _salvar_itens_orcamento(orcamento, itens_raw)
             messages.success(request, 'Orçamento atualizado.')
             return redirect('servicos:orcamento_detail', pk=pk)
     else:
@@ -139,6 +192,7 @@ def orcamento_update(request, pk):
         'form': form,
         'titulo': f'Editar orçamento {orcamento.numero}',
         'orcamento': orcamento,
+        'itens_json': _serializar_itens_orcamento(orcamento),
     })
 
 

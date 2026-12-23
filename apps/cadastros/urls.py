@@ -3,6 +3,7 @@ URLs do módulo de Cadastros.
 """
 
 from django.urls import path, re_path
+from django.views.generic import RedirectView
 from .views import (
     marca_views, unidade_views, divisao_views, banco_views,
     agencia_views, conta_views, pessoa_views, debug_views, 
@@ -58,17 +59,16 @@ urlpatterns = [
     path('bancos/<int:pk>/editar/', banco_views.BancoUpdateView.as_view(), name='banco_update'),
     path('bancos/<int:pk>/excluir/', banco_views.BancoDeleteView.as_view(), name='banco_delete'),
     
-    # Agências Bancárias
-    path('agencias/', agencia_views.AgenciaBancariaListView.as_view(), name='agencia_list'),
-    path('agencias/novo/', agencia_views.AgenciaBancariaCreateView.as_view(), name='agencia_create'),
-    re_path(r'^agencias/(?P<pk>[\w-]+)/editar/$', agencia_views.AgenciaBancariaUpdateView.as_view(), name='agencia_update'),
-    re_path(r'^agencias/(?P<pk>[\w-]+)/excluir/$', agencia_views.AgenciaBancariaDeleteView.as_view(), name='agencia_delete'),
-    
-    # Contas Bancárias
-    path('contas/', conta_views.ContaBancariaListView.as_view(), name='conta_list'),
-    path('contas/novo/', conta_views.ContaBancariaCreateView.as_view(), name='conta_create'),
-    re_path(r'^contas/(?P<pk>[\w-]+)/editar/$', conta_views.ContaBancariaUpdateView.as_view(), name='conta_update'),
-    re_path(r'^contas/(?P<pk>[\w-]+)/excluir/$', conta_views.ContaBancariaDeleteView.as_view(), name='conta_delete'),
+    # Agências e Contas Bancárias (unificadas na tela de Contas Bancárias)
+    path('agencias/', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='agencia_list'),
+    path('agencias/novo/', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='agencia_create'),
+    re_path(r'^agencias/(?P<pk>[\w-]+)/editar/$', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='agencia_update'),
+    re_path(r'^agencias/(?P<pk>[\w-]+)/excluir/$', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='agencia_delete'),
+
+    path('contas/', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='conta_list'),
+    path('contas/novo/', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='conta_create'),
+    re_path(r'^contas/(?P<pk>[\w-]+)/editar/$', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='conta_update'),
+    re_path(r'^contas/(?P<pk>[\w-]+)/excluir/$', RedirectView.as_view(pattern_name='cadastros:contas_bancarias_hub', permanent=False), name='conta_delete'),
     
     # Centros de Custos
     path('centros-custos/', centro_custo_views.CentroCustoListView.as_view(), name='centro_custo_list'),

@@ -46,16 +46,32 @@ def _dec(val, default='0'):
 BANCOS_BR_PADRAO = [
     (1, 'Banco do Brasil'),
     (33, 'Santander'),
+    (41, 'Banrisul'),
     (77, 'Banco Inter'),
     (104, 'Caixa Econômica Federal'),
+    (208, 'BTG Pactual'),
     (237, 'Bradesco'),
     (260, 'Nubank'),
+    (290, 'PagBank / PagSeguro'),
+    (323, 'Mercado Pago'),
     (341, 'Itaú Unibanco'),
     (403, 'Cora SCD'),
+    (422, 'Banco Safra'),
     (461, 'Asaas I.P.'),
     (748, 'Sicredi'),
     (756, 'Sicoob'),
 ]
+
+
+def _garantir_bancos_padrao():
+    existentes = set(Banco.objects.values_list('codigo_banco', flat=True))
+    novos = [
+        Banco(codigo_banco=cod, nome=nome)
+        for cod, nome in BANCOS_BR_PADRAO
+        if cod not in existentes
+    ]
+    if novos:
+        Banco.objects.bulk_create(novos, ignore_conflicts=True)
 
 
 # =============================================================================
@@ -64,13 +80,15 @@ BANCOS_BR_PADRAO = [
 
 @login_required
 def contas_bancarias_hub(request):
+    _garantir_bancos_padrao()
     contas = ContaBancaria.objects.select_related('agencia__banco').order_by('inativo', 'agencia__banco__nome', 'conta')
     saldo_total = sum((c.saldo_atual for c in contas if not c.inativo), Decimal('0.00'))
+    bancos_db = list(Banco.objects.order_by('codigo_banco').values_list('codigo_banco', 'nome'))
 
     return render(request, 'cadastros/financeiro/contas_bancarias.html', {
         'contas': contas,
         'saldo_total': saldo_total,
-        'bancos_padrao': BANCOS_BR_PADRAO,
+        'bancos_padrao': bancos_db or BANCOS_BR_PADRAO,
         'tipos_conta': ContaBancaria.TIPO_CONTA_CHOICES,
         'provedores_boleto': ContaBancaria.PROVEDOR_BOLETO_CHOICES,
         'ambientes_boleto': ContaBancaria.AMBIENTE_BOLETO_CHOICES,

@@ -162,3 +162,51 @@ class AjustesProducaoTest(TestCase):
         )
         self.assertEqual(resp_criar.status_code, 200)
         self.assertTrue(resp_criar.json()['sucesso'])
+
+    def test_04_orcamento_direto_com_produtos_e_bancario_unificado(self):
+        from apps.cadastros.models import Banco
+        from apps.servicos.models import Orcamento
+
+        cliente = Pessoa.objects.create(nome='Cliente Orcamento', tipo_pessoa='F', cliente=True)
+        un = Unidade.objects.create(nome='Unidade', simbolo='UN')
+        div = Divisao.objects.create(codigo='1', nome='Geral')
+        marca = Marca.objects.create(nome='Padrao')
+        ncm = NCM.objects.create(ncm='61091000', nome='Item', descricao='Item')
+        prod = Produto.objects.create(
+            nome='Produto Orc', divisao=div, marca=marca, ncm=ncm, unidade_venda=un, preco_venda=Decimal('120.00')
+        )
+
+        # Orçamento criado já com produtos na mesma tela
+        r_orc = self.client.post(reverse('servicos:orcamento_create'), data={
+            'pessoa': cliente.pk,
+            'nome_cliente': cliente.nome,
+            'data_emissao': '2026-12-23',
+            'situacao': 'RASCUNHO',
+            'condicao_pagamento': 'AV',
+            'parcelas': '1',
+            'intervalo_dias': '30',
+            'desconto_total': '0',
+            'tipo_desconto_total': 'R$',
+            'acrescimo_total': '0',
+            'frete': '0',
+            'modalidade_frete': '9',
+            'itens_json': json.dumps([{
+                'produto_id': prod.pk_chave,
+                'descricao': prod.nome,
+                'quantidade': 2,
+                'vr_unitario': 120.00,
+                'vr_desconto': 10.00,
+            }]),
+        })
+        self.assertEqual(r_orc.status_code, 302)
+        orc = Orcamento.objects.first()
+        self.assertIsNotNone(orc)
+        self.assertEqual(orc.itens.count(), 1)
+        self.assertEqual(orc.total, Decimal('230.00'))
+
+        # Bancos pré-cadastrados e redirect unificado de Agências/Contas
+        r_hub = self.client.get(reverse('cadastros:contas_bancarias_hub'))
+        self.assertEqual(r_hub.status_code, 200)
+        self.assertGreaterEqual(Banco.objects.count(), 16)
+        self.assertEqual(self.client.get(reverse('cadastros:agencia_list')).status_code, 302)
+        self.assertEqual(self.client.get(reverse('cadastros:conta_list')).status_code, 302)

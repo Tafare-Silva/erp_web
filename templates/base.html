@@ -131,14 +131,8 @@
                         <a href="{% url 'cadastros:divisao_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/divisoes/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-sitemap w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Divisões</span>
                         </a>
-                        <a href="{% url 'cadastros:banco_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/bancos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
-                            <i class="fas fa-university w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Bancos</span>
-                        </a>
-                        <a href="{% url 'cadastros:agencia_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/agencias/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
-                            <i class="fas fa-building-columns w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Agências</span>
-                        </a>
-                        <a href="{% url 'cadastros:conta_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/contas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
-                            <i class="fas fa-wallet w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Contas</span>
+                        <a href="{% url 'cadastros:contas_bancarias_hub' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/financeiro/bancos/' in request.path or '/cadastros/bancos/' in request.path or '/cadastros/agencias/' in request.path or '/cadastros/contas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-university w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Bancos, Agências e Contas</span>
                         </a>
                         <a href="{% url 'cadastros:centro_custo_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/centros-custos/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-dollar-sign w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Centros Custo</span>
