@@ -1,0 +1,387 @@
+{% extends 'base.html' %}
+
+{% block title %}Etiquetas - {{ brand_name }}{% endblock %}
+{% block page_title %}Impressão de Etiquetas{% endblock %}
+
+{% block content %}
+<div x-data="moduloEtiquetas()" class="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Módulo de Etiquetas</h1>
+            <p class="text-sm text-slate-500">Etiquetas avulsas, a partir de Nota de Compra e Gôndola — com medidas configuráveis em milímetros</p>
+        </div>
+        <div class="flex gap-2">
+            <button type="button" @click="aba = 'imprimir'"
+                    :class="aba === 'imprimir' ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 border border-slate-300'"
+                    class="px-4 py-2 rounded-lg text-xs font-bold shadow-sm">
+                <i class="fas fa-print mr-1.5"></i>Imprimir Etiquetas
+            </button>
+            <button type="button" @click="aba = 'modelos'"
+                    :class="aba === 'modelos' ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 border border-slate-300'"
+                    class="px-4 py-2 rounded-lg text-xs font-bold shadow-sm">
+                <i class="fas fa-ruler-combined mr-1.5"></i>Configurar Medidas ({{ modelos|length }})
+            </button>
+        </div>
+    </div>
+
+    <!-- ABA 1: IMPRESSÃO (AVULSA + NOTA DE COMPRA + GÔNDOLA) -->
+    <div x-show="aba === 'imprimir'" class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Coluna Esquerda: Seleção de Produtos ou Nota de Compra -->
+        <div class="lg:col-span-1 space-y-4">
+            <!-- 1. Carregar de Nota de Compra -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+                <h2 class="text-xs font-extrabold uppercase text-slate-600">
+                    <i class="fas fa-file-invoice text-blue-600 mr-1.5"></i>1. Importar de Nota de Compra
+                </h2>
+                <div class="flex gap-2">
+                    <select x-model="notaSelecionada" class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+                        <option value="">Selecione uma nota de entrada...</option>
+                        {% for n in notas_compra %}
+                        <option value="{{ n.pk_chave }}">
+                            NF {{ n.nro_documento|default:n.pk_chave }} · {{ n.pessoa.nome|truncatechars:24 }} ({{ n.data|date:"d/m/Y" }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" @click="carregarNota()" :disabled="!notaSelecionada || carregandoNota"
+                            class="px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white rounded-lg text-xs font-bold shrink-0">
+                        Carregar
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400">Carrega todos os produtos da nota com as quantidades exatas (ou 1 por item no Modo Gôndola).</p>
+            </div>
+
+            <!-- 2. Adicionar Produto Avulso -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+                <h2 class="text-xs font-extrabold uppercase text-slate-600">
+                    <i class="fas fa-magnifying-glass text-emerald-600 mr-1.5"></i>2. Adicionar Produto Avulso
+                </h2>
+                <div class="flex gap-2">
+                    <input type="text" x-model="busca" @keydown.enter.prevent="buscarProduto()"
+                           placeholder="Código, EAN, referência ou nome..."
+                           class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg">
+                    <button type="button" @click="buscarProduto()" class="px-3.5 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold">
+                        Buscar
+                    </button>
+                </div>
+                <div x-show="resultados.length > 0" x-cloak class="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-56 overflow-y-auto">
+                    <template x-for="p in resultados" :key="p.id">
+                        <button type="button" @click="adicionarProduto(p)"
+                                class="w-full text-left px-3 py-2 hover:bg-blue-50 flex items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold text-slate-800 truncate" x-text="p.id + ' - ' + p.nome"></span>
+                            <span class="font-bold text-blue-700 shrink-0" x-text="'R$ ' + Number(p.preco || 0).toFixed(2)"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- 3. Modelo e Modo Gôndola -->
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+                <h2 class="text-xs font-extrabold uppercase text-slate-600">
+                    <i class="fas fa-sliders text-indigo-600 mr-1.5"></i>3. Modelo e Tipo de Impressão
+                </h2>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Modelo / Medida da Etiqueta</label>
+                    <select x-model="modeloId" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+                        {% for m in modelos %}
+                        <option value="{{ m.pk }}">
+                            [{{ m.get_tipo_display }}] {{ m.nome }} ({{ m.colunas }} col · {{ m.largura_etiqueta_mm }}x{{ m.altura_etiqueta_mm }}mm)
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer">
+                    <input type="checkbox" x-model="modoGondola" @change="aoAlternarGondola()" class="mt-0.5 rounded text-amber-600">
+                    <span class="text-xs text-amber-900">
+                        <strong class="block">Modo Etiqueta de Gôndola</strong>
+                        Imprime exatamente <strong>1 etiqueta por produto</strong> (ideal para prateleiras e notas de compra).
+                    </span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Coluna Direita: Fila de Impressão -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+                <div>
+                    <h2 class="text-sm font-extrabold text-slate-800">Fila de Impressão</h2>
+                    <p class="text-xs text-slate-500">
+                        <strong x-text="itens.length"></strong> produto(s) · Total: <strong class="text-brand-700" x-text="totalEtiquetas()"></strong> etiqueta(s)
+                    </p>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" @click="itens = []" x-show="itens.length > 0"
+                            class="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">
+                        Limpar Fila
+                    </button>
+                    <form method="post" action="{% url 'cadastros:etiquetas_imprimir_pdf' %}" target="_blank">
+                        {% csrf_token %}
+                        <input type="hidden" name="modelo_id" :value="modeloId">
+                        <input type="hidden" name="modo_gondola" :value="modoGondola ? '1' : '0'">
+                        <input type="hidden" name="itens_json" :value="JSON.stringify(itens)">
+                        <button type="submit" :disabled="itens.length === 0"
+                                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-lg text-xs font-extrabold shadow-sm">
+                            <i class="fas fa-print mr-1.5"></i>Gerar PDF de Etiquetas
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto flex-1">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-400 border-b border-slate-100">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Cód. (Barras)</th>
+                            <th class="px-4 py-2.5 text-left">Produto / Grade</th>
+                            <th class="px-4 py-2.5 text-right">Preço Venda</th>
+                            <th class="px-4 py-2.5 text-center w-32">Qtd Etiquetas</th>
+                            <th class="px-4 py-2.5 text-right w-14"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="(it, idx) in itens" :key="it.produto_id">
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-2.5 font-mono text-xs font-bold text-slate-600" x-text="it.codigo"></td>
+                                <td class="px-4 py-2.5">
+                                    <span class="font-semibold text-slate-800 block" x-text="it.nome"></span>
+                                    <span x-show="it.tamanho || it.cor" class="text-[11px] text-slate-400"
+                                          x-text="(it.tamanho ? 'Tam: ' + it.tamanho : '') + (it.tamanho && it.cor ? ' · ' : '') + (it.cor ? 'Cor: ' + it.cor : '')"></span>
+                                </td>
+                                <td class="px-4 py-2.5 text-right font-bold text-slate-800" x-text="'R$ ' + Number(it.preco || 0).toFixed(2)"></td>
+                                <td class="px-4 py-2.5 text-center">
+                                    <input type="number" min="1" x-model.number="it.quantidade" :disabled="modoGondola"
+                                           class="w-20 px-2 py-1 text-center text-sm font-bold border border-slate-300 rounded-lg disabled:bg-amber-50">
+                                </td>
+                                <td class="px-4 py-2.5 text-right">
+                                    <button type="button" @click="itens.splice(idx, 1)" class="text-red-500 hover:text-red-700 p-1">
+                                        <i class="fas fa-trash text-xs"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-if="itens.length === 0">
+                            <tr>
+                                <td colspan="5" class="px-4 py-14 text-center text-slate-400 text-sm">
+                                    <i class="fas fa-tags text-3xl mb-2 block text-slate-300"></i>
+                                    Pesquise um produto avulso ou carregue uma Nota de Compra ao lado.
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA 2: CONFIGURAR MODELOS E MEDIDAS -->
+    <div x-show="aba === 'modelos'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Formulário Novo/Editar Modelo -->
+        <form method="post" action="{% url 'cadastros:etiquetas_modelo_salvar' %}"
+              class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="modelo_id" :value="formModelo.id">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-extrabold text-slate-900" x-text="formModelo.id ? 'Editar Modelo de Etiqueta' : 'Novo Modelo de Etiqueta'"></h2>
+                <button type="button" @click="limparFormModelo()" class="text-xs font-bold text-blue-600 hover:underline">+ Novo Modelo</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Nome do Modelo *</label>
+                    <input type="text" name="nome" x-model="formModelo.nome" required placeholder="Ex.: Térmica 3 Colunas 33x22mm"
+                           class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Layout</label>
+                    <select name="tipo" x-model="formModelo.tipo" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                        <option value="PRODUTO">Produto</option>
+                        <option value="GONDOLA">Gôndola</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Largura Folha/Rolo (mm)</label>
+                    <input type="number" step="0.1" name="largura_pagina_mm" x-model="formModelo.largura_pagina_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Altura Folha/Avanço (mm)</label>
+                    <input type="number" step="0.1" name="altura_pagina_mm" x-model="formModelo.altura_pagina_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Colunas</label>
+                    <input type="number" min="1" name="colunas" x-model="formModelo.colunas" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Linhas/Pág. (1=Rolo)</label>
+                    <input type="number" min="1" name="linhas_por_pagina" x-model="formModelo.linhas_por_pagina" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Largura Etiqueta (mm)</label>
+                    <input type="number" step="0.1" name="largura_etiqueta_mm" x-model="formModelo.largura_etiqueta_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Altura Etiqueta (mm)</label>
+                    <input type="number" step="0.1" name="altura_etiqueta_mm" x-model="formModelo.altura_etiqueta_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Margem Esquerda (mm)</label>
+                    <input type="number" step="0.1" name="margem_esquerda_mm" x-model="formModelo.margem_esquerda_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Margem Topo (mm)</label>
+                    <input type="number" step="0.1" name="margem_topo_mm" x-model="formModelo.margem_topo_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Espaço Horizontal (mm)</label>
+                    <input type="number" step="0.1" name="espaco_horizontal_mm" x-model="formModelo.espaco_horizontal_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Espaço Vertical/Avanço (mm)</label>
+                    <input type="number" step="0.1" name="espaco_vertical_mm" x-model="formModelo.espaco_vertical_mm" class="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-4 pt-2 border-t border-slate-100 text-xs font-semibold text-slate-700">
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="exibir_preco" :checked="formModelo.exibir_preco"> Preço de Venda</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="exibir_codigo_barras" :checked="formModelo.exibir_codigo_barras"> Código de Barras</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="exibir_grade" :checked="formModelo.exibir_grade"> Tamanho e Cor (se houver)</label>
+                <label class="flex items-center gap-1.5"><input type="checkbox" name="exibir_nome_empresa" :checked="formModelo.exibir_nome_empresa"> Nome da Empresa</label>
+            </div>
+
+            <button type="submit" class="px-5 py-2.5 bg-brand-700 hover:bg-brand-800 text-white rounded-lg text-sm font-bold">
+                <i class="fas fa-save mr-1.5"></i>Salvar Modelo
+            </button>
+        </form>
+
+        <!-- Lista de Modelos Salvos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+            <h3 class="text-xs font-extrabold uppercase text-slate-500">Modelos Cadastrados</h3>
+            <template x-for="m in modelos" :key="m.id">
+                <div class="p-3 rounded-xl border border-slate-200 hover:border-blue-300 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-900" x-text="m.nome"></span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                              :class="m.tipo === 'GONDOLA' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'"
+                              x-text="m.tipo"></span>
+                    </div>
+                    <p class="text-[11px] text-slate-500"
+                       x-text="`${m.colunas} col × ${m.linhas_por_pagina} lin · Etiq. ${m.largura_etiqueta_mm}×${m.altura_etiqueta_mm}mm`"></p>
+                    <div class="flex gap-2 pt-1">
+                        <button type="button" @click="editarModelo(m)" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded text-[11px] font-bold">Editar</button>
+                        <form :action="`/cadastros/etiquetas/modelos/${m.id}/excluir/`" method="post" onsubmit="return confirm('Excluir este modelo?');">
+                            {% csrf_token %}
+                            <button type="submit" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded text-[11px] font-bold">Excluir</button>
+                        </form>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function moduloEtiquetas() {
+    const modelos = {{ modelos_json|safe }};
+    const itensIniciais = {{ itens_iniciais_json|safe }};
+    return {
+        aba: 'imprimir',
+        modelos: modelos,
+        modeloId: modelos.length ? String(modelos[0].id) : '',
+        modoGondola: false,
+        notaSelecionada: '{{ nota_selecionada_id }}',
+        carregandoNota: false,
+        busca: '',
+        resultados: [],
+        itens: itensIniciais,
+        formModelo: {
+            id: '', nome: '', tipo: 'PRODUTO',
+            largura_pagina_mm: 106, altura_pagina_mm: 25,
+            colunas: 3, linhas_por_pagina: 1,
+            largura_etiqueta_mm: 33, altura_etiqueta_mm: 22,
+            margem_esquerda_mm: 1.5, margem_topo_mm: 1.5,
+            espaco_horizontal_mm: 2, espaco_vertical_mm: 3,
+            exibir_preco: true, exibir_codigo_barras: true, exibir_grade: true, exibir_nome_empresa: false
+        },
+
+        totalEtiquetas() {
+            if (this.modoGondola) return this.itens.length;
+            return this.itens.reduce((acc, i) => acc + Math.max(1, Number(i.quantidade || 1)), 0);
+        },
+        aoAlternarGondola() {
+            if (this.modoGondola) {
+                this.itens.forEach(i => i.quantidade = 1);
+                const mGond = this.modelos.find(m => m.tipo === 'GONDOLA');
+                if (mGond) this.modeloId = String(mGond.id);
+            } else {
+                const mProd = this.modelos.find(m => m.tipo === 'PRODUTO');
+                if (mProd) this.modeloId = String(mProd.id);
+            }
+        },
+        async carregarNota() {
+            if (!this.notaSelecionada) return;
+            this.carregandoNota = true;
+            try {
+                const resp = await fetch(`/cadastros/etiquetas/api/nota/${this.notaSelecionada}/`);
+                const data = await resp.json();
+                if (data.sucesso) {
+                    this.itens = (data.itens || []).map(i => ({
+                        ...i,
+                        quantidade: this.modoGondola ? 1 : i.quantidade
+                    }));
+                }
+            } finally {
+                this.carregandoNota = false;
+            }
+        },
+        async buscarProduto() {
+            const q = (this.busca || '').trim();
+            if (!q) return;
+            const resp = await fetch(`{% url 'cadastros:pdv_buscar' %}?q=${encodeURIComponent(q)}`);
+            const data = await resp.json();
+            const lista = data.produtos || (data.produto ? [data.produto] : []);
+            if (lista.length === 1) {
+                this.adicionarProduto(lista[0]);
+            } else {
+                this.resultados = lista;
+            }
+        },
+        adicionarProduto(p) {
+            const pid = p.id || p.pk_chave;
+            const ex = this.itens.find(i => i.produto_id === pid);
+            if (ex) {
+                if (!this.modoGondola) ex.quantidade = Number(ex.quantidade || 1) + 1;
+            } else {
+                this.itens.push({
+                    produto_id: pid,
+                    codigo: String(pid),
+                    nome: p.nome,
+                    preco: Number(p.preco || 0),
+                    tamanho: p.tamanho || '',
+                    cor: p.cor || '',
+                    quantidade: 1,
+                });
+            }
+            this.resultados = [];
+            this.busca = '';
+        },
+        editarModelo(m) {
+            this.formModelo = { ...m };
+        },
+        limparFormModelo() {
+            this.formModelo = {
+                id: '', nome: '', tipo: 'PRODUTO',
+                largura_pagina_mm: 106, altura_pagina_mm: 25,
+                colunas: 3, linhas_por_pagina: 1,
+                largura_etiqueta_mm: 33, altura_etiqueta_mm: 22,
+                margem_esquerda_mm: 1.5, margem_topo_mm: 1.5,
+                espaco_horizontal_mm: 2, espaco_vertical_mm: 3,
+                exibir_preco: true, exibir_codigo_barras: true, exibir_grade: true, exibir_nome_empresa: false
+            };
+        }
+    };
+}
+</script>
+{% endblock %}

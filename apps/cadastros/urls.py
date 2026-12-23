@@ -8,7 +8,7 @@ from .views import (
     agencia_views, conta_views, pessoa_views, debug_views, 
     centro_custo_views, plano_contas_views, tipo_pagamento_views, 
     ncm_views, cfop_views, divisao_impostos_views, codigo_barras_views, imagem_produto_views, pdv_views, venda_views,
-    condicional_views, financeiro_views, despesa_fixa_views, bancario_views, dre_fluxo_views, cobranca_comissoes_views
+    condicional_views, financeiro_views, despesa_fixa_views, bancario_views, dre_fluxo_views, cobranca_comissoes_views, etiqueta_views
 )
 from .views.pessoa_views import api_cidade_por_ibge, api_buscar_cidades, api_consultar_cnpj
 from .views.empresa_views import empresa_config
@@ -208,6 +208,13 @@ urlpatterns = [
     path('financeiro/boletos/<int:pk>/consultar/', bancario_views.boleto_consultar, name='boleto_consultar'),
     path('financeiro/boletos/<int:pk>/liquidar/', bancario_views.boleto_liquidar, name='boleto_liquidar'),
     path('financeiro/boletos/<int:pk>/cancelar/', bancario_views.boleto_cancelar, name='boleto_cancelar'),
+    # Módulo de Etiquetas (Produto, Gôndola, Nota de Compra e Medidas Configuráveis)
+    path('etiquetas/', etiqueta_views.etiquetas_index, name='etiquetas_index'),
+    path('etiquetas/api/nota/<int:mov_pk>/', etiqueta_views.etiquetas_api_nota, name='etiquetas_api_nota'),
+    path('etiquetas/imprimir/', etiqueta_views.etiquetas_imprimir_pdf, name='etiquetas_imprimir_pdf'),
+    path('etiquetas/modelos/salvar/', etiqueta_views.etiquetas_modelo_salvar, name='etiquetas_modelo_salvar'),
+    path('etiquetas/modelos/<int:pk>/excluir/', etiqueta_views.etiquetas_modelo_excluir, name='etiquetas_modelo_excluir'),
+
     # DRE Gerencial & Fluxo de Caixa Projetado
     path('financeiro/dre-fluxo/', dre_fluxo_views.dre_fluxo_dashboard, name='dre_fluxo'),
     path('financeiro/dre-fluxo/exportar-csv/', dre_fluxo_views.dre_exportar_csv, name='dre_exportar_csv'),

@@ -11,6 +11,7 @@ from .financeiro_novo import (
     TituloFinanceiro, Caixa, MovimentacaoCaixa, DespesaFixa,
     MovimentacaoBancaria, ExtratoBancarioItem, BoletoBancario,
 )
+from .etiqueta import ModeloEtiqueta
 
 __all__ = [
          'Marca', 'Divisao', 'Unidade', 'Banco',
@@ -24,4 +25,5 @@ __all__ = [
          'Empresa',
          'TituloFinanceiro', 'Caixa', 'MovimentacaoCaixa', 'DespesaFixa',
          'MovimentacaoBancaria', 'ExtratoBancarioItem', 'BoletoBancario',
+         'ModeloEtiqueta',
      ]

@@ -261,6 +261,9 @@
                         <a href="{% url 'estoque:inventario_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/estoque/inventarios/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
                             <i class="fas fa-clipboard-check w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Inventário / Balanço</span>
                         </a>
+                        <a href="{% url 'cadastros:etiquetas_index' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs transition-smooth {% if '/cadastros/etiquetas/' in request.path %}bg-brand-700 text-white{% else %}text-slate-300 hover:bg-sidebar-hover hover:text-white{% endif %}">
+                            <i class="fas fa-tags text-amber-300 w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Etiquetas</span>
+                        </a>
                     </div>
                 </div>
 
