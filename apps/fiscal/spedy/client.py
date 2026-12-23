@@ -198,12 +198,14 @@ def _montar_taxes_item(item) -> dict:
         'pis': pis,
         'cofins': cofins,
     }
-    if item.cst_ipi:
-        ipi = {'cst': str(item.cst_ipi).zfill(2)}
-        if Decimal(str(item.valor_ipi or 0)) > 0 or Decimal(str(item.aliquota_ipi or 0)) > 0:
-            ipi['rate'] = _f(item.aliquota_ipi, 2)
-            ipi['baseAmount'] = _f(item.base_calculo_ipi, 2)
-            ipi['amount'] = _f(item.valor_ipi, 2)
+    if item.cst_ipi and (Decimal(str(item.valor_ipi or 0)) > 0 or Decimal(str(item.aliquota_ipi or 0)) > 0):
+        ipi = {
+            'cst': str(item.cst_ipi).zfill(2),
+            'classificationCode': (getattr(item, 'c_enq_ipi', None) or '999')[:3],
+            'rate': _f(item.aliquota_ipi, 2),
+            'baseAmount': _f(item.base_calculo_ipi, 2),
+            'amount': _f(item.valor_ipi, 2),
+        }
         taxes['ipi'] = ipi
     return taxes
 
