@@ -248,14 +248,17 @@ def montar_payload_spedy(nfe: NFe) -> dict:
     if receiver:
         payload['receiver'] = receiver
 
-    payments = []
-    for pg in nfe.pagamentos.all():
-        payments.append({
-            'method': SEFAZ_PAGAMENTO_PARA_SPEDY.get(int(pg.forma_pagamento or 99), 'other'),
-            'amount': _f(pg.valor, 2),
-        })
-    if not payments:
-        payments.append({'method': 'money', 'amount': _f(nfe.valor_total, 2)})
+    if int(nfe.finalidade or 1) in (3, 4):
+        payments = [{'method': 'noPayment', 'amount': 0.0}]
+    else:
+        payments = []
+        for pg in nfe.pagamentos.all():
+            payments.append({
+                'method': SEFAZ_PAGAMENTO_PARA_SPEDY.get(int(pg.forma_pagamento or 99), 'other'),
+                'amount': _f(pg.valor, 2),
+            })
+        if not payments:
+            payments.append({'method': 'money', 'amount': _f(nfe.valor_total, 2)})
     payload['payments'] = payments
 
     items = []

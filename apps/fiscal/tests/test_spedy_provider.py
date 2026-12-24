@@ -303,6 +303,7 @@ class SpedyProviderTest(TestCase):
         self.assertTrue(nfe_nova_ref.consumo_final)
         payload_dev = montar_payload_spedy(nfe_nova_ref)
         self.assertEqual(payload_dev['purposeType'], 'devolution')
+        self.assertEqual(payload_dev['payments'], [{'method': 'noPayment', 'amount': 0.0}])
         self.assertEqual(
             payload_dev['referencedDocuments'],
             [{'accessKey': '41261212345678000199550010000009991000000990'}],

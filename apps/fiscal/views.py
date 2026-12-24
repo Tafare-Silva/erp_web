@@ -445,15 +445,23 @@ def _nfe_manual_form(request, nfe=None):
 
             tipo_pgto_id = request.POST.get('tipo_pagamento')
             valor_pgto = request.POST.get('valor_pagamento')
-            tp_obj = TipoPagamento.objects.filter(pk_tipo_pagamento=tipo_pgto_id).first() if tipo_pgto_id else TipoPagamento.objects.filter(ativo=True).first()
-            forma_sefaz = int(getattr(tp_obj, 'forma_pagamento_nfe', None) or 1)
-            val_pg_dec = Decimal(str(valor_pgto)) if valor_pgto else nfe.valor_total
-            NFePagamento.objects.create(
-                nfe=nfe,
-                tipo_pagamento=tp_obj,
-                forma_pagamento=forma_sefaz,
-                valor=val_pg_dec,
-            )
+            if int(nfe.finalidade or 1) in (3, 4):
+                NFePagamento.objects.create(
+                    nfe=nfe,
+                    tipo_pagamento=None,
+                    forma_pagamento=90,
+                    valor=Decimal('0.00'),
+                )
+            else:
+                tp_obj = TipoPagamento.objects.filter(pk_tipo_pagamento=tipo_pgto_id).first() if tipo_pgto_id else TipoPagamento.objects.filter(ativo=True).first()
+                forma_sefaz = int(getattr(tp_obj, 'forma_pagamento_nfe', None) or 1)
+                val_pg_dec = Decimal(str(valor_pgto)) if valor_pgto else nfe.valor_total
+                NFePagamento.objects.create(
+                    nfe=nfe,
+                    tipo_pagamento=tp_obj,
+                    forma_pagamento=forma_sefaz,
+                    valor=val_pg_dec,
+                )
 
             xml_bytes = NFeService.gerar_xml_nfe(nfe)
             nfe.xml_enviado = xml_bytes.decode('utf-8')
