@@ -21,6 +21,15 @@ logger = logging.getLogger(__name__)
 SPEDY_SANDBOX_URL = 'https://sandbox-api.spedy.com.br/v1'
 SPEDY_PROD_URL = 'https://api.spedy.com.br/v1'
 
+FINALIDADE_PARA_SPEDY = {
+    1: 'normal',
+    2: 'complement',
+    3: 'adjustment',
+    4: 'devolution',
+    5: 'credit',
+    6: 'debit',
+}
+
 SEFAZ_PAGAMENTO_PARA_SPEDY = {
     1: 'money',
     2: 'cheque',
@@ -229,6 +238,12 @@ def montar_payload_spedy(nfe: NFe) -> dict:
         'operationNature': (nfe.natureza_operacao or 'Venda de mercadoria')[:60],
         'isFinalCustomer': bool(nfe.consumo_final or str(nfe.modelo) == '65' or nao_contribuinte),
     }
+
+    if str(nfe.modelo) == '55':
+        payload['purposeType'] = FINALIDADE_PARA_SPEDY.get(int(nfe.finalidade or 1), 'normal')
+        chave_ref = _somente_digitos(getattr(nfe, 'chave_nfe_referenciada', '') or '')
+        if len(chave_ref) == 44:
+            payload['referencedDocuments'] = [{'accessKey': chave_ref}]
 
     if receiver:
         payload['receiver'] = receiver

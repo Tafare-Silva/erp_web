@@ -296,7 +296,14 @@ class SpedyProviderTest(TestCase):
             }]),
         })
         self.assertEqual(r_edit_post.status_code, 302)
-        self.nfe.refresh_from_db()
-        self.assertEqual(self.nfe.status, 'VALIDADO')
-        self.assertEqual(self.nfe.itens.first().cfop, '5202')
-        self.assertTrue(self.nfe.consumo_final)
+        nfe_nova_ref = self.nfe
+        nfe_nova_ref.refresh_from_db()
+        self.assertEqual(nfe_nova_ref.status, 'VALIDADO')
+        self.assertEqual(nfe_nova_ref.itens.first().cfop, '5202')
+        self.assertTrue(nfe_nova_ref.consumo_final)
+        payload_dev = montar_payload_spedy(nfe_nova_ref)
+        self.assertEqual(payload_dev['purposeType'], 'devolution')
+        self.assertEqual(
+            payload_dev['referencedDocuments'],
+            [{'accessKey': '41261212345678000199550010000009991000000990'}],
+        )
