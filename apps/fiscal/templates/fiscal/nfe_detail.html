@@ -38,6 +38,13 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            <!-- Editar Nota (enquanto não autorizada/cancelada/denegada) -->
+            {% if nota.status == 'DIGITACAO' or nota.status == 'VALIDADO' or nota.status == 'REJEITADO' %}
+            <a href="{% url 'fiscal:nfe_edit' nota.pk %}" class="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-medium px-4 py-2 rounded-lg shadow-sm transition text-sm">
+                <i class="fas fa-edit"></i> Editar Nota
+            </a>
+            {% endif %}
+
             <!-- Ação de Transmitir / Reenviar SEFAZ -->
             {% if nota.status != 'AUTORIZADO' and nota.status != 'CANCELADO' %}
             <button onclick="transmitirNota({{ nota.pk }})" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-lg shadow-sm transition text-sm">

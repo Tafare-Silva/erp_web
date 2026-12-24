@@ -229,3 +229,74 @@ class SpedyProviderTest(TestCase):
         self.assertEqual(item_novo.csosn, '500')
         self.produto.refresh_from_db()
         self.assertEqual(self.produto.cfop_venda_estadual, '5405')
+
+    def test_05_spedy_regra_696_e_editar_nfe_rejeitada(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        # Regra 696: não contribuinte com consumo_final=False deve ir com isFinalCustomer=True
+        self.nfe.consumo_final = False
+        self.nfe.status = 'REJEITADO'
+        self.nfe.save(update_fields=['consumo_final', 'status'])
+        payload = montar_payload_spedy(self.nfe)
+        self.assertTrue(payload['isFinalCustomer'])
+
+        # Quando possui CNPJ + IE, envia stateTaxNumber
+        self.cliente.cpf_cnpj = '98765432000188'
+        self.cliente.rg_ie = '9026624565'
+        self.cliente.save(update_fields=['cpf_cnpj', 'rg_ie'])
+        payload_ie = montar_payload_spedy(self.nfe)
+        self.assertEqual(payload_ie['receiver']['stateTaxNumber'], '9026624565')
+        self.assertFalse(payload_ie['isFinalCustomer'])
+
+        User = get_user_model()
+        user = User.objects.create_user(username='edit_tester', password='123', is_superuser=True, is_staff=True)
+        self.client.force_login(user)
+
+        r_det = self.client.get(reverse('fiscal:nfe_detail', args=[self.nfe.pk]))
+        self.assertEqual(r_det.status_code, 200)
+        self.assertIn('Editar Nota', r_det.content.decode('utf-8'))
+
+        r_edit_get = self.client.get(reverse('fiscal:nfe_edit', args=[self.nfe.pk]))
+        self.assertEqual(r_edit_get.status_code, 200)
+
+        r_edit_post = self.client.post(reverse('fiscal:nfe_edit', args=[self.nfe.pk]), {
+            'destinatario': str(self.cliente.pk),
+            'modelo': '55',
+            'serie': '1',
+            'natureza_operacao': 'DEVOLUCAO DE COMPRA',
+            'finalidade': '4',
+            'chave_nfe_referenciada': '41261212345678000199550010000009991000000990',
+            'presenca_comprador': '1',
+            'consumo_final': 'on',
+            'modalidade_frete': '9',
+            'acao': 'salvar',
+            'itens_json': json.dumps([{
+                'produto_id': self.produto.pk_chave,
+                'descricao': self.produto.nome,
+                'unidade': 'UN',
+                'quantidade': 1,
+                'valor_unitario': 150.00,
+                'valor_desconto': 0,
+                'ncm': '61091000',
+                'cest': '0000000',
+                'cfop': '5202',
+                'origem': '0',
+                'csosn': '102',
+                'cst_icms': '',
+                'aliquota_icms': 0,
+                'cst_pis': '49',
+                'aliquota_pis': 0,
+                'cst_cofins': '49',
+                'aliquota_cofins': 0,
+                'cst_ipi': '',
+                'c_enq_ipi': '999',
+                'aliquota_ipi': 0,
+            }]),
+        })
+        self.assertEqual(r_edit_post.status_code, 302)
+        self.nfe.refresh_from_db()
+        self.assertEqual(self.nfe.status, 'VALIDADO')
+        self.assertEqual(self.nfe.itens.first().cfop, '5202')
+        self.assertTrue(self.nfe.consumo_final)

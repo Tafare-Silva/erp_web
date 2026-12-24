@@ -122,9 +122,94 @@ def nfe_create(request):
     })
 
 
+def _serializar_nfe_para_edicao(nfe) -> str:
+    import json
+    cli_data = None
+    if nfe.destinatario_id and nfe.destinatario:
+        p = nfe.destinatario
+        end = p.enderecos.first()
+        cidade_uf = f'{end.cidade.nome}/{end.cidade.estado.uf}' if end and end.cidade_id and end.cidade.estado_id else ''
+        cli_data = {
+            'id': p.pk,
+            'nome': p.nome,
+            'cpf_cnpj': p.cpf_cnpj or '---',
+            'ie': getattr(p, 'rg_ie', '') or getattr(p, 'inscricao_estadual', '') or '',
+            'cidade_uf': cidade_uf,
+        }
+    transp_data = None
+    if nfe.transportadora_id and nfe.transportadora:
+        t = nfe.transportadora
+        transp_data = {'id': t.pk, 'text': f'{t.nome} — {t.cpf_cnpj or "---"}'}
+
+    pgto = nfe.pagamentos.first()
+    itens_data = []
+    for it in nfe.itens.all().order_by('numero_item'):
+        itens_data.append({
+            'produto_id': it.produto_id,
+            'descricao': it.nome,
+            'unidade': it.unidade or 'UN',
+            'quantidade': float(it.quantidade or 1),
+            'valor_unitario': float(it.valor_unitario or 0),
+            'valor_desconto': float(it.valor_desconto or 0),
+            'ncm': it.ncm or '00000000',
+            'cest': it.cest or '0000000',
+            'cfop': it.cfop or '5102',
+            'origem': str(it.origem or '0'),
+            'csosn': it.csosn or '',
+            'cst_icms': it.cst_icms or '',
+            'aliquota_icms': float(it.aliquota_icms or 0),
+            'cst_pis': it.cst_pis or '49',
+            'aliquota_pis': float(it.aliquota_pis or 0),
+            'cst_cofins': it.cst_cofins or '49',
+            'aliquota_cofins': float(it.aliquota_cofins or 0),
+            'cst_ipi': it.cst_ipi or '',
+            'c_enq_ipi': it.c_enq_ipi or '999',
+            'aliquota_ipi': float(it.aliquota_ipi or 0),
+            'salvar_fiscal_produto': False,
+        })
+
+    return json.dumps({
+        'modelo': str(nfe.modelo or '55'),
+        'serie': int(nfe.serie or 1),
+        'natureza_operacao': nfe.natureza_operacao or 'VENDA DE MERCADORIA',
+        'finalidade': str(nfe.finalidade or 1),
+        'presenca_comprador': str(nfe.presenca_comprador if nfe.presenca_comprador is not None else 1),
+        'consumo_final': bool(nfe.consumo_final),
+        'chave_nfe_referenciada': nfe.chave_nfe_referenciada or '',
+        'informacoes_adicionais': nfe.informacoes_adicionais or '',
+        'modalidade_frete': str(nfe.modalidade_frete if nfe.modalidade_frete is not None else 9),
+        'volumes': int(nfe.volumes or 0),
+        'especie': nfe.especie or '',
+        'peso_bruto': float(nfe.peso_bruto or 0),
+        'peso_liquido': float(nfe.peso_liquido or 0),
+        'cliente': cli_data,
+        'transportadora': transp_data,
+        'tipo_pagamento_id': str(pgto.tipo_pagamento_id) if pgto and pgto.tipo_pagamento_id else '',
+        'valor_pagamento': f'{float(pgto.valor):.2f}' if pgto else f'{float(nfe.valor_total or 0):.2f}',
+        'itens': itens_data,
+    })
+
+
 @login_required
 @transaction.atomic
 def nfe_create_manual(request):
+    return _nfe_manual_form(request, nfe=None)
+
+
+@login_required
+@transaction.atomic
+def nfe_edit(request, pk):
+    nfe = get_object_or_404(
+        NFe.objects.select_related('destinatario', 'transportadora').prefetch_related('itens', 'pagamentos'),
+        pk=pk,
+    )
+    if nfe.status not in ('DIGITACAO', 'VALIDADO', 'REJEITADO'):
+        messages.error(request, f'A nota #{nfe.numero} ({nfe.get_status_display()}) não pode mais ser editada.')
+        return redirect('fiscal:nfe_detail', pk=nfe.pk)
+    return _nfe_manual_form(request, nfe=nfe)
+
+
+def _nfe_manual_form(request, nfe=None):
     import json
     from decimal import Decimal
     from apps.cadastros.models import NCM
@@ -132,6 +217,7 @@ def nfe_create_manual(request):
 
     empresa = Empresa.objects.select_related('pessoa', 'cidade_sede__estado').first()
     tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('tipo_pagamento')
+    editando = nfe is not None
 
     if request.method == 'POST':
         try:
@@ -146,46 +232,70 @@ def nfe_create_manual(request):
                 return render(request, 'fiscal/nfe_create_manual.html', {
                     'tipos_pagamento': tipos_pagamento,
                     'empresa': empresa,
+                    'nfe': nfe,
+                    'nfe_init_json': _serializar_nfe_para_edicao(nfe) if editando else 'null',
                 })
 
             serie = int(request.POST.get('serie') or (empresa.serie_nfce if modelo == '65' else empresa.serie_nfe) or 1)
             natureza = (request.POST.get('natureza_operacao') or 'VENDA DE MERCADORIA').strip()
-
-            ultima_nfe = NFe.objects.filter(empresa=empresa, modelo=modelo, serie=serie).order_by('-numero').first()
-            novo_numero = (ultima_nfe.numero or 0) + 1 if ultima_nfe else 1
-
-            cnf_val = NFeService.gerar_cnf()
-            chave = NFeService.gerar_chave_acesso(
-                empresa, datetime.now().year, datetime.now().month,
-                empresa.pessoa.cpf_cnpj, modelo, serie, novo_numero, 1, cnf_val
-            )
-
             transp_id = request.POST.get('transportadora')
             chave_ref = ''.join(filter(str.isdigit, request.POST.get('chave_nfe_referenciada') or ''))[:44]
-            nfe = NFe.objects.create(
-                movimentacao=None,
-                empresa=empresa,
-                destinatario_id=int(destinatario_id) if destinatario_id and str(destinatario_id).isdigit() else None,
-                modelo=modelo,
-                serie=serie,
-                numero=novo_numero,
-                chave_acesso=chave,
-                natureza_operacao=natureza,
-                finalidade=int(request.POST.get('finalidade', 1)),
-                chave_nfe_referenciada=chave_ref,
-                consumo_final=request.POST.get('consumo_final') == 'on',
-                presenca_comprador=int(request.POST.get('presenca_comprador', 1)),
-                informacoes_adicionais=(request.POST.get('informacoes_adicionais') or '').strip(),
-                status='DIGITACAO',
-                valor_total=0,
-                data_emissao=timezone.now(),
-                modalidade_frete=int(request.POST.get('modalidade_frete', 9)),
-                transportadora_id=int(transp_id) if transp_id and str(transp_id).isdigit() else None,
-                volumes=int(request.POST.get('volumes', 0) or 0),
-                especie=request.POST.get('especie', '')[:60],
-                peso_bruto=Decimal(str(request.POST.get('peso_bruto', 0) or 0)),
-                peso_liquido=Decimal(str(request.POST.get('peso_liquido', 0) or 0)),
-            )
+
+            if editando:
+                nfe.destinatario_id = int(destinatario_id) if destinatario_id and str(destinatario_id).isdigit() else None
+                nfe.modelo = modelo
+                nfe.serie = serie
+                nfe.natureza_operacao = natureza
+                nfe.finalidade = int(request.POST.get('finalidade', 1))
+                nfe.chave_nfe_referenciada = chave_ref
+                nfe.consumo_final = request.POST.get('consumo_final') == 'on'
+                nfe.presenca_comprador = int(request.POST.get('presenca_comprador', 1))
+                nfe.informacoes_adicionais = (request.POST.get('informacoes_adicionais') or '').strip()
+                nfe.modalidade_frete = int(request.POST.get('modalidade_frete', 9))
+                nfe.transportadora_id = int(transp_id) if transp_id and str(transp_id).isdigit() else None
+                nfe.volumes = int(request.POST.get('volumes', 0) or 0)
+                nfe.especie = request.POST.get('especie', '')[:60]
+                nfe.peso_bruto = Decimal(str(request.POST.get('peso_bruto', 0) or 0))
+                nfe.peso_liquido = Decimal(str(request.POST.get('peso_liquido', 0) or 0))
+                nfe.codigo_erro = ''
+                nfe.mensagem_retorno = ''
+                nfe.save()
+                nfe.itens.all().delete()
+                nfe.pagamentos.all().delete()
+            else:
+                ultima_nfe = NFe.objects.filter(empresa=empresa, modelo=modelo, serie=serie).order_by('-numero').first()
+                novo_numero = (ultima_nfe.numero or 0) + 1 if ultima_nfe else 1
+
+                cnf_val = NFeService.gerar_cnf()
+                chave = NFeService.gerar_chave_acesso(
+                    empresa, datetime.now().year, datetime.now().month,
+                    empresa.pessoa.cpf_cnpj, modelo, serie, novo_numero, 1, cnf_val
+                )
+
+                nfe = NFe.objects.create(
+                    movimentacao=None,
+                    empresa=empresa,
+                    destinatario_id=int(destinatario_id) if destinatario_id and str(destinatario_id).isdigit() else None,
+                    modelo=modelo,
+                    serie=serie,
+                    numero=novo_numero,
+                    chave_acesso=chave,
+                    natureza_operacao=natureza,
+                    finalidade=int(request.POST.get('finalidade', 1)),
+                    chave_nfe_referenciada=chave_ref,
+                    consumo_final=request.POST.get('consumo_final') == 'on',
+                    presenca_comprador=int(request.POST.get('presenca_comprador', 1)),
+                    informacoes_adicionais=(request.POST.get('informacoes_adicionais') or '').strip(),
+                    status='DIGITACAO',
+                    valor_total=0,
+                    data_emissao=timezone.now(),
+                    modalidade_frete=int(request.POST.get('modalidade_frete', 9)),
+                    transportadora_id=int(transp_id) if transp_id and str(transp_id).isdigit() else None,
+                    volumes=int(request.POST.get('volumes', 0) or 0),
+                    especie=request.POST.get('especie', '')[:60],
+                    peso_bruto=Decimal(str(request.POST.get('peso_bruto', 0) or 0)),
+                    peso_liquido=Decimal(str(request.POST.get('peso_liquido', 0) or 0)),
+                )
 
             itens_json_raw = request.POST.get('itens_json', '').strip()
             itens_criados = []
@@ -368,6 +478,8 @@ def nfe_create_manual(request):
     return render(request, 'fiscal/nfe_create_manual.html', {
         'tipos_pagamento': tipos_pagamento,
         'empresa': empresa,
+        'nfe': nfe,
+        'nfe_init_json': _serializar_nfe_para_edicao(nfe) if editando else 'null',
     })
 
 

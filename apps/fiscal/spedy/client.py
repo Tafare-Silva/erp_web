@@ -139,6 +139,10 @@ def _montar_receiver(nfe: NFe) -> dict | None:
     }
     if doc:
         receiver['federalTaxNumber'] = doc
+    ie_raw = getattr(dest, 'rg_ie', '') or getattr(dest, 'inscricao_estadual', '') or ''
+    ie_digits = _somente_digitos(ie_raw)
+    if ie_digits and len(doc) == 14 and 'ISENT' not in str(ie_raw).upper():
+        receiver['stateTaxNumber'] = ie_digits
     if getattr(dest, 'email', None):
         receiver['email'] = dest.email.strip()
 
@@ -217,14 +221,15 @@ def montar_payload_spedy(nfe: NFe) -> dict:
         dh = timezone.make_aware(dh, timezone.get_current_timezone())
     effective_date = dh.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
+    receiver = _montar_receiver(nfe)
+    nao_contribuinte = not (receiver and receiver.get('stateTaxNumber'))
     payload = {
         'integrationId': f'erp-{nfe.empresa_id}-{nfe.modelo}-{nfe.serie}-{nfe.numero}-{nfe.pk}',
         'effectiveDate': effective_date,
         'operationNature': (nfe.natureza_operacao or 'Venda de mercadoria')[:60],
-        'isFinalCustomer': bool(nfe.consumo_final or str(nfe.modelo) == '65'),
+        'isFinalCustomer': bool(nfe.consumo_final or str(nfe.modelo) == '65' or nao_contribuinte),
     }
 
-    receiver = _montar_receiver(nfe)
     if receiver:
         payload['receiver'] = receiver
 

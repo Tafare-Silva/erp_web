@@ -7,6 +7,7 @@ urlpatterns = [
     path('nfe/', views.NFeListView.as_view(), name='nfe_list'),
     path('nfe/novo/', views.nfe_create, name='nfe_create'),
     path('nfe/<int:pk>/', views.NFeDetailView.as_view(), name='nfe_detail'),
+    path('nfe/<int:pk>/editar/', views.nfe_edit, name='nfe_edit'),
     path('nfe/<int:pk>/autorizar/', views.nfe_autorizar, name='nfe_autorizar'),
     path('nfe/<int:pk>/cancelar/', views.nfe_cancelar, name='nfe_cancelar'),
     path('nfe/<int:pk>/cce/', views.nfe_cce, name='nfe_cce'),
