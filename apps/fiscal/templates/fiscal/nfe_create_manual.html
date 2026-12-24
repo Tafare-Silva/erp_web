@@ -138,7 +138,7 @@
 
                 <div class="lg:col-span-3">
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Finalidade</label>
-                    <select name="finalidade" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <select name="finalidade" x-model="finalidade" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
                         <option value="1">1 - Normal</option>
                         <option value="2">2 - Complementar</option>
                         <option value="3">3 - Ajuste</option>
@@ -164,6 +164,26 @@
                         <input type="checkbox" name="consumo_final" checked class="rounded border-slate-300 text-blue-600">
                         <span class="text-sm font-medium text-slate-700">Operação com Consumidor Final</span>
                     </label>
+                </div>
+
+                <!-- Chave de Acesso Referenciada (Devolução / Ajuste / Complementar) -->
+                <div class="lg:col-span-12" x-show="['2', '3', '4'].includes(String(finalidade))" x-transition>
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-amber-900">
+                                <i class="fas fa-key mr-1"></i> Chave de Acesso da NF-e Referenciada (44 dígitos)
+                            </label>
+                            <a href="{% url 'cadastros:listar_entradas' %}" class="text-xs font-semibold text-amber-800 underline hover:text-amber-950">
+                                Ou devolver direto pela Nota de Entrada (Compras) →
+                            </a>
+                        </div>
+                        <input type="text" name="chave_nfe_referenciada" maxlength="44"
+                               placeholder="Digite ou cole os 44 dígitos da chave de acesso da NF-e de entrada/origem..."
+                               class="w-full border border-amber-300 rounded-lg px-3 py-2 text-sm font-mono bg-white focus:ring-2 focus:ring-amber-500">
+                        <p class="text-[11px] text-amber-800">
+                            Obrigatório pela SEFAZ para NF-e de Devolução, Ajuste ou Complementar. Se a compra já foi importada em <strong>Compras &gt; Entradas</strong>, use o ícone <i class="fas fa-rotate-left"></i> <strong>Devolver</strong> na linha da nota para puxar os itens e impostos automaticamente.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -623,6 +643,7 @@
 function nfeManualApp() {
     return {
         modelo: '55',
+        finalidade: '1',
         serie: {{ empresa.serie_nfe|default:1 }},
         serieNfe: {{ empresa.serie_nfe|default:1 }},
         serieNfce: {{ empresa.serie_nfce|default:1 }},

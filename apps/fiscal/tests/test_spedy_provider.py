@@ -187,8 +187,9 @@ class SpedyProviderTest(TestCase):
             'destinatario': str(self.cliente.pk),
             'modelo': '55',
             'serie': '2',
-            'natureza_operacao': 'VENDA DE MERCADORIA',
-            'finalidade': '1',
+            'natureza_operacao': 'DEVOLUCAO DE COMPRA',
+            'finalidade': '4',
+            'chave_nfe_referenciada': '41261212345678000199550010000009991000000990',
             'presenca_comprador': '1',
             'consumo_final': 'on',
             'modalidade_frete': '9',
@@ -220,6 +221,8 @@ class SpedyProviderTest(TestCase):
         self.assertEqual(r_post.status_code, 302)
         nfe_nova = NFe.objects.exclude(pk=self.nfe.pk).first()
         self.assertIsNotNone(nfe_nova)
+        self.assertEqual(nfe_nova.finalidade, 4)
+        self.assertEqual(nfe_nova.chave_nfe_referenciada, '41261212345678000199550010000009991000000990')
         self.assertEqual(nfe_nova.itens.count(), 1)
         item_novo = nfe_nova.itens.first()
         self.assertEqual(item_novo.cfop, '5405')

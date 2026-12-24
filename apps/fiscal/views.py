@@ -161,6 +161,7 @@ def nfe_create_manual(request):
             )
 
             transp_id = request.POST.get('transportadora')
+            chave_ref = ''.join(filter(str.isdigit, request.POST.get('chave_nfe_referenciada') or ''))[:44]
             nfe = NFe.objects.create(
                 movimentacao=None,
                 empresa=empresa,
@@ -171,6 +172,7 @@ def nfe_create_manual(request):
                 chave_acesso=chave,
                 natureza_operacao=natureza,
                 finalidade=int(request.POST.get('finalidade', 1)),
+                chave_nfe_referenciada=chave_ref,
                 consumo_final=request.POST.get('consumo_final') == 'on',
                 presenca_comprador=int(request.POST.get('presenca_comprador', 1)),
                 informacoes_adicionais=(request.POST.get('informacoes_adicionais') or '').strip(),
