@@ -32,6 +32,14 @@ class SpedyProviderTest(TestCase):
             cpf_cnpj='12345678000199',
             tipo_pessoa='J',
         )
+        EnderecoPessoa.objects.create(
+            pessoa=self.pessoa_emp,
+            logradouro='Av Goias',
+            numero='857',
+            bairro='Centro',
+            cep='86380000',
+            cidade=self.cidade,
+        )
         self.empresa = Empresa.objects.create(
             pessoa=self.pessoa_emp,
             nome_fantasia='Empresa Teste PR',
@@ -151,3 +159,70 @@ class SpedyProviderTest(TestCase):
 
         nfe_canc = NFeService.cancelar_nfe(self.nfe.pk, 'Cancelamento de teste homologacao Spedy')
         self.assertEqual(nfe_canc.status, 'CANCELADO')
+
+    def test_04_nfe_create_manual_com_itens_json_e_salvar_fiscal_produto(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        User = get_user_model()
+        user = User.objects.create_user(username='fiscal_tester', password='123', is_superuser=True, is_staff=True)
+        self.client.force_login(user)
+
+        self.cliente.cliente = True
+        self.cliente.save(update_fields=['cliente'])
+
+        r_get = self.client.get(reverse('fiscal:nfe_create_manual'))
+        self.assertEqual(r_get.status_code, 200)
+
+        r_cli = self.client.get(reverse('fiscal:api_buscar_clientes'), {'q': 'Cliente'})
+        self.assertEqual(r_cli.status_code, 200)
+        self.assertTrue(any(c['id'] == self.cliente.pk for c in r_cli.json()['results']))
+
+        r_prod = self.client.get(reverse('fiscal:api_buscar_produtos_fiscal'), {'q': 'Produto'})
+        self.assertEqual(r_prod.status_code, 200)
+        self.assertTrue(any(p['id'] == self.produto.pk_chave for p in r_prod.json()['results']))
+
+        r_post = self.client.post(reverse('fiscal:nfe_create_manual'), {
+            'destinatario': str(self.cliente.pk),
+            'modelo': '55',
+            'serie': '2',
+            'natureza_operacao': 'VENDA DE MERCADORIA',
+            'finalidade': '1',
+            'presenca_comprador': '1',
+            'consumo_final': 'on',
+            'modalidade_frete': '9',
+            'acao': 'salvar',
+            'itens_json': json.dumps([{
+                'produto_id': self.produto.pk_chave,
+                'descricao': self.produto.nome,
+                'unidade': 'UN',
+                'quantidade': 2,
+                'valor_unitario': 50.00,
+                'valor_desconto': 5.00,
+                'ncm': '61091000',
+                'cest': '0000000',
+                'cfop': '5405',
+                'origem': '0',
+                'csosn': '500',
+                'cst_icms': '',
+                'aliquota_icms': 0,
+                'cst_pis': '49',
+                'aliquota_pis': 0,
+                'cst_cofins': '49',
+                'aliquota_cofins': 0,
+                'cst_ipi': '',
+                'c_enq_ipi': '999',
+                'aliquota_ipi': 0,
+                'salvar_fiscal_produto': True,
+            }]),
+        })
+        self.assertEqual(r_post.status_code, 302)
+        nfe_nova = NFe.objects.exclude(pk=self.nfe.pk).first()
+        self.assertIsNotNone(nfe_nova)
+        self.assertEqual(nfe_nova.itens.count(), 1)
+        item_novo = nfe_nova.itens.first()
+        self.assertEqual(item_novo.cfop, '5405')
+        self.assertEqual(item_novo.csosn, '500')
+        self.produto.refresh_from_db()
+        self.assertEqual(self.produto.cfop_venda_estadual, '5405')

@@ -125,38 +125,46 @@ def nfe_create(request):
 @login_required
 @transaction.atomic
 def nfe_create_manual(request):
+    import json
     from decimal import Decimal
+    from apps.cadastros.models import NCM
+    from apps.fiscal.engine.calculator import recalcular_totais_nfe
+
+    empresa = Empresa.objects.select_related('pessoa', 'cidade_sede__estado').first()
+    tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('tipo_pagamento')
+
     if request.method == 'POST':
         try:
-            empresa = Empresa.objects.first()
             if not empresa:
                 messages.error(request, 'Nenhuma empresa cadastrada')
                 return redirect('fiscal:nfe_list')
 
             destinatario_id = request.POST.get('destinatario')
-            if not destinatario_id:
-                messages.error(request, 'Selecione o destinatário')
+            modelo = request.POST.get('modelo', '55')
+            if not destinatario_id and modelo == '55':
+                messages.error(request, 'Selecione o destinatário para emitir NF-e (modelo 55).')
                 return render(request, 'fiscal/nfe_create_manual.html', {
-                    'tipos_pagamento': TipoPagamento.objects.filter(ativo=True),
+                    'tipos_pagamento': tipos_pagamento,
+                    'empresa': empresa,
                 })
 
-            modelo = request.POST.get('modelo', '55')
-            serie = int(request.POST.get('serie', 1))
-            natureza = request.POST.get('natureza_operacao', 'VENDA')
+            serie = int(request.POST.get('serie') or (empresa.serie_nfce if modelo == '65' else empresa.serie_nfe) or 1)
+            natureza = (request.POST.get('natureza_operacao') or 'VENDA DE MERCADORIA').strip()
 
-            ultima_nfe = NFe.objects.filter(empresa=empresa, modelo=modelo).order_by('-numero').first()
+            ultima_nfe = NFe.objects.filter(empresa=empresa, modelo=modelo, serie=serie).order_by('-numero').first()
             novo_numero = (ultima_nfe.numero or 0) + 1 if ultima_nfe else 1
 
+            cnf_val = NFeService.gerar_cnf()
             chave = NFeService.gerar_chave_acesso(
                 empresa, datetime.now().year, datetime.now().month,
-                empresa.pessoa.cpf_cnpj, modelo, serie, novo_numero, 1, '4106902'
+                empresa.pessoa.cpf_cnpj, modelo, serie, novo_numero, 1, cnf_val
             )
 
             transp_id = request.POST.get('transportadora')
             nfe = NFe.objects.create(
                 movimentacao=None,
                 empresa=empresa,
-                destinatario_id=destinatario_id,
+                destinatario_id=int(destinatario_id) if destinatario_id and str(destinatario_id).isdigit() else None,
                 modelo=modelo,
                 serie=serie,
                 numero=novo_numero,
@@ -165,93 +173,189 @@ def nfe_create_manual(request):
                 finalidade=int(request.POST.get('finalidade', 1)),
                 consumo_final=request.POST.get('consumo_final') == 'on',
                 presenca_comprador=int(request.POST.get('presenca_comprador', 1)),
+                informacoes_adicionais=(request.POST.get('informacoes_adicionais') or '').strip(),
                 status='DIGITACAO',
                 valor_total=0,
                 data_emissao=timezone.now(),
                 modalidade_frete=int(request.POST.get('modalidade_frete', 9)),
-                transportadora_id=int(transp_id) if transp_id and transp_id.isdigit() else None,
+                transportadora_id=int(transp_id) if transp_id and str(transp_id).isdigit() else None,
                 volumes=int(request.POST.get('volumes', 0) or 0),
                 especie=request.POST.get('especie', '')[:60],
                 peso_bruto=Decimal(str(request.POST.get('peso_bruto', 0) or 0)),
                 peso_liquido=Decimal(str(request.POST.get('peso_liquido', 0) or 0)),
             )
 
-            produtos = request.POST.getlist('produto_id')
-            quantidades = request.POST.getlist('quantidade')
-            valores = request.POST.getlist('valor_unitario')
-            cfops = request.POST.getlist('cfop')
-            ncms = request.POST.getlist('ncm')
-            csts = request.POST.getlist('cst_icms')
-            csosns = request.POST.getlist('csosn')
-            origens = request.POST.getlist('origem')
-            aliq_icms_list = request.POST.getlist('aliquota_icms')
+            itens_json_raw = request.POST.get('itens_json', '').strip()
+            itens_criados = []
 
-            for i in range(len(produtos)):
-                prod = Produto.objects.get(pk=int(produtos[i]))
-                qtd = Decimal(str(quantidades[i] if i < len(quantidades) else 1))
-                v_unit = Decimal(str(valores[i] if i < len(valores) else 0))
-                v_total = qtd * v_unit
-                cfop_val = cfops[i] if i < len(cfops) else (prod.cfop_venda_estadual or '5102')
-                ncm_val = ncms[i] if i < len(ncms) else (prod.ncm.ncm if prod.ncm else '00000000')
-                cst_val = csts[i] if i < len(csts) else (prod.cst_icms or '')
-                csosn_val = csosns[i] if i < len(csosns) else ''
-                origem_val = origens[i] if i < len(origens) else (prod.origem or '0')
-                aliq_val = Decimal(str(aliq_icms_list[i] if i < len(aliq_icms_list) else 0))
+            if itens_json_raw:
+                itens_payload = json.loads(itens_json_raw)
+                if not itens_payload:
+                    raise ValueError('Adicione pelo menos um produto à nota fiscal.')
+                for idx, row in enumerate(itens_payload, 1):
+                    prod = Produto.objects.get(pk=int(row['produto_id']))
+                    qtd = max(Decimal('0.0001'), Decimal(str(row.get('quantidade') or 1)))
+                    v_unit = max(Decimal('0.00'), Decimal(str(row.get('valor_unitario') or 0)))
+                    v_desc = max(Decimal('0.00'), Decimal(str(row.get('valor_desconto') or 0)))
+                    v_total = (qtd * v_unit).quantize(Decimal('0.01'))
 
-                cst_final = cst_val or csosn_val or ''
-                base_calc = v_total if cst_final not in ('40', '41', '60', '103', '300', '400', '500') else 0
-                valor_icms = v_total * aliq_val / 100 if cst_final not in ('40', '41', '60', '103', '300', '400', '500') else 0
+                    ncm_val = ''.join(filter(str.isdigit, str(row.get('ncm') or ''))) or (prod.ncm.ncm if prod.ncm else '00000000')
+                    cest_val = ''.join(filter(str.isdigit, str(row.get('cest') or ''))) or (prod.cest or '0000000')
+                    cfop_val = ''.join(filter(str.isdigit, str(row.get('cfop') or ''))) or (prod.cfop_venda_estadual or '5102')
+                    cst_val = str(row.get('cst_icms') or '').strip()
+                    csosn_val = str(row.get('csosn') or '').strip()
+                    origem_val = str(row.get('origem') if row.get('origem') is not None else (prod.origem or '0')).strip()
+                    aliq_icms = Decimal(str(row.get('aliquota_icms') or 0))
 
-                NFeItem.objects.create(
-                    nfe=nfe,
-                    produto=prod,
-                    numero_item=i + 1,
-                    codigo_produto=str(prod.pk_chave),
-                    ean='SEM GTIN',
-                    nome=prod.nome[:120],
-                    ncm=ncm_val,
-                    cfop=cfop_val,
-                    unidade=prod.unidade_venda.simbolo if prod.unidade_venda else 'UN',
-                    quantidade=qtd,
-                    valor_unitario=v_unit,
-                    valor_total=v_total,
-                    cst_icms=cst_final,
-                    aliquota_icms=aliq_val,
-                    base_calculo_icms=base_calc,
-                    valor_icms=valor_icms,
-                    origem=origem_val,
-                    csosn=csosn_val,
-                )
+                    cst_final = cst_val or csosn_val or ''
+                    base_liq = max(Decimal('0.00'), v_total - v_desc)
+                    tributa_icms = cst_final not in ('40', '41', '60', '102', '103', '300', '400', '500', '')
+                    bc_icms = base_liq if tributa_icms and aliq_icms > 0 else Decimal('0.00')
+                    vl_icms = (bc_icms * aliq_icms / Decimal('100')).quantize(Decimal('0.01'))
 
-            v_prod = sum(i.valor_total for i in nfe.itens.all())
-            nfe.valor_total = v_prod
-            nfe.valor_total_produtos = v_prod
-            nfe.base_calculo_icms = sum(i.base_calculo_icms for i in nfe.itens.all())
-            nfe.valor_icms = sum(i.valor_icms for i in nfe.itens.all())
+                    cst_pis = str(row.get('cst_pis') or '49').strip()
+                    aliq_pis = Decimal(str(row.get('aliquota_pis') or 0))
+                    bc_pis = base_liq if aliq_pis > 0 else Decimal('0.00')
+                    vl_pis = (bc_pis * aliq_pis / Decimal('100')).quantize(Decimal('0.01'))
+
+                    cst_cofins = str(row.get('cst_cofins') or '49').strip()
+                    aliq_cofins = Decimal(str(row.get('aliquota_cofins') or 0))
+                    bc_cofins = base_liq if aliq_cofins > 0 else Decimal('0.00')
+                    vl_cofins = (bc_cofins * aliq_cofins / Decimal('100')).quantize(Decimal('0.01'))
+
+                    cst_ipi = str(row.get('cst_ipi') or '').strip()
+                    c_enq_ipi = str(row.get('c_enq_ipi') or '999').strip()[:3]
+                    aliq_ipi = Decimal(str(row.get('aliquota_ipi') or 0))
+                    bc_ipi = base_liq if cst_ipi and aliq_ipi > 0 else Decimal('0.00')
+                    vl_ipi = (bc_ipi * aliq_ipi / Decimal('100')).quantize(Decimal('0.01'))
+
+                    item = NFeItem.objects.create(
+                        nfe=nfe,
+                        produto=prod,
+                        numero_item=idx,
+                        codigo_produto=str(prod.pk_chave),
+                        ean=getattr(prod, 'codigo_barras', '') or 'SEM GTIN',
+                        nome=(row.get('descricao') or prod.nome)[:120],
+                        ncm=ncm_val.zfill(8)[:8],
+                        cest=cest_val.zfill(7)[:7],
+                        cfop=cfop_val[:4],
+                        unidade=(row.get('unidade') or (prod.unidade_venda.simbolo if prod.unidade_venda else 'UN'))[:6],
+                        quantidade=qtd,
+                        valor_unitario=v_unit,
+                        valor_total=v_total,
+                        valor_desconto=v_desc,
+                        cst_icms=cst_val,
+                        csosn=csosn_val,
+                        origem=origem_val,
+                        aliquota_icms=aliq_icms,
+                        base_calculo_icms=bc_icms,
+                        valor_icms=vl_icms,
+                        cst_pis=cst_pis,
+                        aliquota_pis=aliq_pis,
+                        base_calculo_pis=bc_pis,
+                        valor_pis=vl_pis,
+                        cst_cofins=cst_cofins,
+                        aliquota_cofins=aliq_cofins,
+                        base_calculo_cofins=bc_cofins,
+                        valor_cofins=vl_cofins,
+                        cst_ipi=cst_ipi,
+                        c_enq_ipi=c_enq_ipi,
+                        aliquota_ipi=aliq_ipi,
+                        base_calculo_ipi=bc_ipi,
+                        valor_ipi=vl_ipi,
+                    )
+                    itens_criados.append(item)
+
+                    if row.get('salvar_fiscal_produto'):
+                        upd_prod = ['cfop_venda_estadual', 'origem', 'cst_icms', 'aliquota_icms', 'cest']
+                        prod.cfop_venda_estadual = cfop_val[:4]
+                        prod.origem = origem_val[:1]
+                        prod.cst_icms = cst_val or csosn_val or prod.cst_icms
+                        prod.aliquota_icms = aliq_icms
+                        prod.cest = cest_val.zfill(7)[:7]
+                        ncm_obj = NCM.objects.filter(ncm=ncm_val.zfill(8)[:8]).first()
+                        if ncm_obj:
+                            prod.ncm = ncm_obj
+                            upd_prod.append('ncm')
+                        prod.save(update_fields=upd_prod)
+            else:
+                produtos = request.POST.getlist('produto_id')
+                quantidades = request.POST.getlist('quantidade')
+                valores = request.POST.getlist('valor_unitario')
+                cfops = request.POST.getlist('cfop')
+                ncms = request.POST.getlist('ncm')
+                csts = request.POST.getlist('cst_icms')
+                csosns = request.POST.getlist('csosn')
+                origens = request.POST.getlist('origem')
+                aliq_icms_list = request.POST.getlist('aliquota_icms')
+
+                for i in range(len(produtos)):
+                    if not produtos[i]:
+                        continue
+                    prod = Produto.objects.get(pk=int(produtos[i]))
+                    qtd = Decimal(str(quantidades[i] if i < len(quantidades) else 1))
+                    v_unit = Decimal(str(valores[i] if i < len(valores) else 0))
+                    v_total = qtd * v_unit
+                    cfop_val = cfops[i] if i < len(cfops) else (prod.cfop_venda_estadual or '5102')
+                    ncm_val = ncms[i] if i < len(ncms) else (prod.ncm.ncm if prod.ncm else '00000000')
+                    cst_val = csts[i] if i < len(csts) else (prod.cst_icms or '')
+                    csosn_val = csosns[i] if i < len(csosns) else ''
+                    origem_val = origens[i] if i < len(origens) else (prod.origem or '0')
+                    aliq_val = Decimal(str(aliq_icms_list[i] if i < len(aliq_icms_list) else 0))
+
+                    cst_final = cst_val or csosn_val or ''
+                    base_calc = v_total if cst_final not in ('40', '41', '60', '103', '300', '400', '500') else 0
+                    valor_icms = v_total * aliq_val / 100 if cst_final not in ('40', '41', '60', '103', '300', '400', '500') else 0
+
+                    item = NFeItem.objects.create(
+                        nfe=nfe,
+                        produto=prod,
+                        numero_item=i + 1,
+                        codigo_produto=str(prod.pk_chave),
+                        ean='SEM GTIN',
+                        nome=prod.nome[:120],
+                        ncm=ncm_val,
+                        cfop=cfop_val,
+                        unidade=prod.unidade_venda.simbolo if prod.unidade_venda else 'UN',
+                        quantidade=qtd,
+                        valor_unitario=v_unit,
+                        valor_total=v_total,
+                        cst_icms=cst_val,
+                        aliquota_icms=aliq_val,
+                        base_calculo_icms=base_calc,
+                        valor_icms=valor_icms,
+                        origem=origem_val,
+                        csosn=csosn_val,
+                    )
+                    itens_criados.append(item)
+
+            recalcular_totais_nfe(nfe, itens=itens_criados, salvar=True)
 
             tipo_pgto_id = request.POST.get('tipo_pagamento')
             valor_pgto = request.POST.get('valor_pagamento')
-            if tipo_pgto_id and valor_pgto:
-                NFePagamento.objects.create(
-                    nfe=nfe,
-                    tipo_pagamento_id=int(tipo_pgto_id),
-                    forma_pagamento=1,
-                    valor=Decimal(str(valor_pgto)),
-                )
-
-            nfe.save(update_fields=[
-                'valor_total', 'valor_total_produtos',
-                'valor_base_calculo_icms', 'valor_icms',
-                'modalidade_frete', 'transportadora_id',
-                'volumes', 'especie', 'peso_bruto', 'peso_liquido',
-            ])
+            tp_obj = TipoPagamento.objects.filter(pk_tipo_pagamento=tipo_pgto_id).first() if tipo_pgto_id else TipoPagamento.objects.filter(ativo=True).first()
+            forma_sefaz = int(getattr(tp_obj, 'forma_pagamento_nfe', None) or 1)
+            val_pg_dec = Decimal(str(valor_pgto)) if valor_pgto else nfe.valor_total
+            NFePagamento.objects.create(
+                nfe=nfe,
+                tipo_pagamento=tp_obj,
+                forma_pagamento=forma_sefaz,
+                valor=val_pg_dec,
+            )
 
             xml_bytes = NFeService.gerar_xml_nfe(nfe)
             nfe.xml_enviado = xml_bytes.decode('utf-8')
             nfe.status = 'VALIDADO'
             nfe.save(update_fields=['xml_enviado', 'status'])
 
-            messages.success(request, f'NF-e #{nfe.numero} criada manualmente!')
+            if request.POST.get('acao') == 'transmitir':
+                nfe = NFeService.autorizar_nfe(nfe.pk)
+                if nfe.status == 'AUTORIZADO':
+                    messages.success(request, f'{nfe.get_modelo_display()} #{nfe.numero} autorizada com sucesso!')
+                else:
+                    messages.warning(request, f'{nfe.get_modelo_display()} #{nfe.numero} criada ({nfe.get_status_display()}): {nfe.mensagem_retorno}')
+            else:
+                messages.success(request, f'{nfe.get_modelo_display()} #{nfe.numero} salva e validada!')
             return redirect('fiscal:nfe_detail', pk=nfe.pk)
 
         except Exception as e:
@@ -260,20 +364,32 @@ def nfe_create_manual(request):
             messages.error(request, f'Erro: {str(e)}')
 
     return render(request, 'fiscal/nfe_create_manual.html', {
-        'tipos_pagamento': TipoPagamento.objects.filter(ativo=True),
+        'tipos_pagamento': tipos_pagamento,
+        'empresa': empresa,
     })
 
 
 @login_required
 def api_buscar_clientes(request):
     term = request.GET.get('q', '').strip()
-    pessoas = Pessoa.objects.filter(cliente=True)
+    pessoas = Pessoa.objects.filter(cliente=True, inativo=False).prefetch_related('enderecos__cidade__estado')
     if term:
         pessoas = pessoas.filter(
             Q(nome__icontains=term) | Q(cpf_cnpj__icontains=term)
         )
-    pessoas = pessoas.order_by('nome')[:30]
-    results = [{'id': p.pk, 'text': f'{p.nome} — {p.cpf_cnpj or "---"}'} for p in pessoas]
+    pessoas = pessoas.order_by('nome')[:25]
+    results = []
+    for p in pessoas:
+        end = p.enderecos.first()
+        cidade_uf = f'{end.cidade.nome}/{end.cidade.estado.uf}' if end and end.cidade_id and end.cidade.estado_id else ''
+        results.append({
+            'id': p.pk,
+            'nome': p.nome,
+            'cpf_cnpj': p.cpf_cnpj or '---',
+            'ie': getattr(p, 'rg_ie', '') or getattr(p, 'inscricao_estadual', '') or '',
+            'cidade_uf': cidade_uf,
+            'text': f'{p.nome} — {p.cpf_cnpj or "---"}',
+        })
     return JsonResponse({'results': results})
 
 
@@ -285,52 +401,71 @@ def api_buscar_transportadoras(request):
         pessoas = pessoas.filter(
             Q(nome__icontains=term) | Q(cpf_cnpj__icontains=term)
         )
-    pessoas = pessoas.order_by('nome')[:30]
-    results = [{'id': p.pk, 'text': f'{p.nome} — {p.cpf_cnpj or "---"}'} for p in pessoas]
+    pessoas = pessoas.order_by('nome')[:25]
+    results = [{'id': p.pk, 'nome': p.nome, 'cpf_cnpj': p.cpf_cnpj or '---', 'text': f'{p.nome} — {p.cpf_cnpj or "---"}'} for p in pessoas]
     return JsonResponse({'results': results})
 
 
 @login_required
 def api_buscar_produtos_fiscal(request):
     term = request.GET.get('q', '').strip()
-    if not term or len(term) < 2:
+    if not term:
         return JsonResponse({'results': []})
-    
-    from apps.cadastros.models import CodigoBarras
-    
-    produtos = Produto.objects.filter(inativo=False).select_related('ncm')
-    
+
+    produtos = Produto.objects.filter(inativo=False).select_related(
+        'ncm', 'unidade_venda', 'divisao_impostos_saida'
+    )
+
     if term.isdigit():
         produtos = produtos.filter(
-            Q(pk_chave=int(term)) | Q(codigos_barras__codigo_barras=term)
+            Q(pk_chave=int(term)) | Q(codigos_barras__codigo_barras__icontains=term)
         )
     else:
         produtos = produtos.filter(
             Q(nome__icontains=term) | Q(referencia_fabrica__icontains=term)
         )
-    
+
     produtos = produtos.distinct().order_by('nome')[:20]
-    
+
+    empresa = Empresa.objects.first()
+    simples = getattr(empresa, 'crt_nfe', 1) == 1
+
     results = []
     for p in produtos:
-        cod_barras = ''
         cb = p.codigos_barras.first()
-        if cb:
-            cod_barras = cb.codigo_barras
-        
+        cod_barras = cb.codigo_barras if cb else ''
+        div = getattr(p, 'divisao_impostos_saida', None)
+
+        csosn_padrao = ''
+        cst_padrao = p.cst_icms or ''
+        if simples:
+            csosn_padrao = getattr(div, 'csosn_icms', None) or (cst_padrao if len(cst_padrao) == 3 else '102')
+            cst_padrao = ''
+        elif not cst_padrao:
+            cst_padrao = getattr(div, 'cst_icms', None) or '00'
+
         results.append({
             'id': p.pk_chave,
             'nome': p.nome,
             'ncm': p.ncm.ncm if p.ncm else '00000000',
-            'cfop': p.cfop_venda_estadual or '5102',
-            'cst': p.cst_icms or '',
+            'cest': p.cest or '0000000',
+            'cfop': (getattr(div, 'cfop_estadual', None) or p.cfop_venda_estadual or '5102'),
+            'cst': cst_padrao,
+            'csosn': csosn_padrao,
             'aliq': float(p.aliquota_icms or 0),
+            'cst_pis': getattr(div, 'cst_pis', None) or '49',
+            'aliq_pis': float(getattr(div, 'aliquota_pis', 0) or 0),
+            'cst_cofins': getattr(div, 'cst_cofins', None) or '49',
+            'aliq_cofins': float(getattr(div, 'aliquota_cofins', 0) or 0),
+            'cst_ipi': getattr(div, 'cst_ipi', None) or '',
+            'aliq_ipi': float(getattr(div, 'aliquota_ipi', 0) or 0),
+            'c_enq_ipi': '999',
             'preco': float(p.preco_venda or 0),
             'codigo_barras': cod_barras,
             'unidade': p.unidade_venda.simbolo if p.unidade_venda else 'UN',
-            'origem': p.origem or '0',
+            'origem': str(p.origem or '0'),
         })
-    
+
     return JsonResponse({'results': results})
 
 

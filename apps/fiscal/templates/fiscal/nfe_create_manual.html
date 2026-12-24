@@ -1,419 +1,857 @@
 {% extends 'base.html' %}
-{% block title %}Nova NF-e Manual{% endblock %}
-{% block page_title %}Nova NF-e Manual{% endblock %}
+{% block title %}Emitir NF-e / NFC-e Manual{% endblock %}
+{% block page_title %}Emitir NF-e / NFC-e Manual{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto px-4 py-6">
-    <form method="post" id="formNfe" class="space-y-6">
+<div class="max-w-7xl mx-auto px-4 py-6" x-data="nfeManualApp()">
+    <form method="post" id="formNfe" @submit="prepararEnvio($event)" class="space-y-6">
         {% csrf_token %}
+        <input type="hidden" name="itens_json" :value="JSON.stringify(itens)">
+        <input type="hidden" name="acao" :value="acao">
+        <input type="hidden" name="destinatario" :value="cliente ? cliente.id : ''">
+        <input type="hidden" name="transportadora" :value="transportadora ? transportadora.id : ''">
 
-        <!-- Cabeçalho -->
-        <div class="bg-white rounded-lg shadow p-6">
-            <h3 class="font-bold text-gray-900 mb-4">Cabeçalho</h3>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-
-                <div x-data="pessoaSearch('{% url "fiscal:api_buscar_clientes" %}')" class="relative">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Destinatário *</label>
-                    <input type="hidden" name="destinatario" x-ref="hiddenInput">
-                    <input type="text" x-model="query" @input.debounce.300ms="buscar" @keydown.enter.prevent="if (resultados.length) selecionar(resultados[0])"
-                           placeholder="Nome ou CPF/CNPJ..."
-                           class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                           x-ref="searchInput">
-                    <div x-show="resultados.length > 0 && !selecionado"
-                         class="absolute z-50 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                        <template x-for="r in resultados" :key="r.id">
-                            <div @click="selecionar(r)"
-                                 class="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b">
-                                <span x-text="r.text"></span>
-                            </div>
-                        </template>
-                    </div>
-                    <div x-show="selecionado" class="mt-1 flex items-center gap-2">
-                        <span class="inline-flex items-center gap-1 px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm">
-                            <i class="fas fa-check-circle"></i>
-                            <span x-text="selecionado ? selecionado.text : ''"></span>
-                        </span>
-                        <button type="button" @click="limpar()" class="text-red-500 hover:text-red-700 text-xs">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Modelo</label>
-                    <select name="modelo" class="w-full border rounded px-3 py-2">
-                        <option value="55">NF-e (55)</option>
-                        <option value="65">NFC-e (65)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Série</label>
-                    <input type="number" name="serie" value="1" class="w-full border rounded px-3 py-2">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Natureza Operação</label>
-                    <input type="text" name="natureza_operacao" value="VENDA" class="w-full border rounded px-3 py-2">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Finalidade</label>
-                    <select name="finalidade" class="w-full border rounded px-3 py-2">
-                        <option value="1">Normal</option>
-                        <option value="2">Complementar</option>
-                        <option value="3">Ajuste</option>
-                        <option value="4">Devolução</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Presença Comprador</label>
-                    <select name="presenca_comprador" class="w-full border rounded px-3 py-2">
-                        <option value="0">Não</option>
-                        <option value="1" selected>Presencial</option>
-                        <option value="2">Internet</option>
-                        <option value="3">Teleatendimento</option>
-                        <option value="4">NFC-e entrega</option>
-                        <option value="5">Presencial fora</option>
-                        <option value="9">Outros</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Tipo Pagamento</label>
-                    <select name="tipo_pagamento" class="w-full border rounded px-3 py-2">
-                        <option value="">Selecione...</option>
-                        {% for tp in tipos_pagamento %}
-                        <option value="{{ tp.pk_tipo_pagamento }}">{{ tp.tipo_pagamento }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Valor Pagamento</label>
-                    <input type="number" name="valor_pagamento" step="0.01" class="w-full border rounded px-3 py-2">
-                </div>
+        <!-- Barra superior -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 shadow-sm px-5 py-4">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fas fa-file-invoice text-blue-600"></i>
+                    Emissão Manual de Documento Fiscal
+                </h2>
+                <p class="text-xs text-slate-500">
+                    Provedor ativo:
+                    <span class="font-semibold text-slate-700">
+                        {% if empresa.provedor_fiscal == 'SPEDY' %}Spedy API (Software House){% else %}Motor Próprio (SEFAZ Direto){% endif %}
+                    </span>
+                    · Ambiente:
+                    <span class="font-semibold {% if empresa.ambiente_destino == '1' %}text-emerald-700{% else %}text-amber-700{% endif %}">
+                        {% if empresa.ambiente_destino == '1' %}Produção{% else %}Homologação{% endif %}
+                    </span>
+                </p>
             </div>
-            <div class="mt-3 flex items-center gap-4">
-                <label class="flex items-center gap-2">
-                    <input type="checkbox" name="consumo_final" checked class="rounded">
-                    <span class="text-sm text-gray-700">Consumo Final</span>
-                </label>
-            </div>
-        </div>
-
-        <!-- Itens -->
-        <div class="bg-white rounded-lg shadow p-6">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="font-bold text-gray-900">Itens</h3>
-                <button type="button" onclick="adicionarItem()"
-                        class="bg-green-600 text-white px-3 py-1.5 rounded text-sm hover:bg-green-700">
-                    <i class="fas fa-plus"></i> Adicionar Item
-                </button>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm" id="tabelaItens">
-                    <thead>
-                        <tr class="bg-gray-50 text-left">
-                            <th class="p-2 min-w-[200px]">Produto</th>
-                            <th class="p-2">NCM</th>
-                            <th class="p-2">CFOP</th>
-                            <th class="p-2">CST</th>
-                            <th class="p-2">CSOSN</th>
-                            <th class="p-2">Origem</th>
-                            <th class="p-2">Aliq ICMS</th>
-                            <th class="p-2">Qtd</th>
-                            <th class="p-2">Valor Unit.</th>
-                            <th class="p-2">Total</th>
-                            <th class="p-2"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="itensBody">
-                    </tbody>
-                </table>
-            </div>
-            <div class="text-right mt-4 p-4 bg-gray-50 rounded">
-                <p class="text-lg font-bold">Total: R$ <span id="totalGeral">0,00</span></p>
-            </div>
-        </div>
-
-        <!-- Transporte -->
-        <div class="bg-white rounded-lg shadow p-6">
-            <h3 class="font-bold text-gray-900 mb-4">Transporte</h3>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Modalidade do Frete</label>
-                    <select name="modalidade_frete" class="w-full border rounded px-3 py-2 text-sm">
-                        <option value="9">Sem Frete</option>
-                        <option value="0">Por conta Emitente</option>
-                        <option value="1">Por conta Destinatário</option>
-                        <option value="2">Por conta Terceiros</option>
-                        <option value="3">Próprio - Remetente</option>
-                        <option value="4">Próprio - Destinatário</option>
-                    </select>
-                </div>
-                <div x-data="pessoaSearch('{% url "fiscal:api_buscar_transportadoras" %}')" class="relative">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Transportadora</label>
-                    <input type="hidden" name="transportadora" x-ref="hiddenInput">
-                    <input type="text" x-model="query" @input.debounce.300ms="buscar" @keydown.enter.prevent="if (resultados.length) selecionar(resultados[0])"
-                           placeholder="Nome ou CPF/CNPJ..."
-                           class="w-full border border-gray-300 rounded px-3 py-2 text-sm"
-                           x-ref="searchInput">
-                    <div x-show="resultados.length > 0 && !selecionado"
-                         class="absolute z-50 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                        <template x-for="r in resultados" :key="r.id">
-                            <div @click="selecionar(r)"
-                                 class="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b">
-                                <span x-text="r.text"></span>
-                            </div>
-                        </template>
-                    </div>
-                    <div x-show="selecionado" class="mt-1 flex items-center gap-2">
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-800 rounded text-xs">
-                            <i class="fas fa-check-circle"></i>
-                            <span x-text="selecionado ? selecionado.text : ''"></span>
-                        </span>
-                        <button type="button" @click="limpar()" class="text-red-500 hover:text-red-700 text-xs">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Volumes</label>
-                    <input type="number" name="volumes" value="0" min="0" class="w-full border rounded px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Espécie</label>
-                    <input type="text" name="especie" placeholder="Ex.: CAIXA, PALLET" class="w-full border rounded px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Peso Bruto (kg)</label>
-                    <input type="number" name="peso_bruto" step="0.001" value="0" class="w-full border rounded px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Peso Líquido (kg)</label>
-                    <input type="number" name="peso_liquido" step="0.001" value="0" class="w-full border rounded px-3 py-2 text-sm">
-                </div>
-            </div>
-        </div>
-
-        <div class="flex gap-4">
-            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700">
-                <i class="fas fa-file-invoice"></i> Emitir NF-e
-            </button>
-            <a href="{% url 'fiscal:nfe_list' %}" class="bg-gray-500 text-white px-6 py-2 rounded hover:bg-gray-600">
-                Cancelar
+            <a href="{% url 'fiscal:nfe_list' %}" class="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50">
+                <i class="fas fa-arrow-left mr-1"></i> Voltar para Lista
             </a>
         </div>
-    </form>
-</div>
 
-<script>
-function pessoaSearch(url) {
-    return {
-        query: '',
-        resultados: [],
-        selecionado: null,
-        url: url,
-        async buscar() {
-            if (this.query.length < 2) { this.resultados = []; return; }
-            const r = await fetch(`${this.url}?q=${encodeURIComponent(this.query)}`);
-            const d = await r.json();
-            this.resultados = d.results;
-        },
-        selecionar(r) {
-            this.selecionado = r;
-            this.query = '';
-            this.resultados = [];
-            this.$refs.hiddenInput.value = r.id;
-        },
-        limpar() {
-            this.selecionado = null;
-            this.query = '';
-            this.resultados = [];
-            this.$refs.hiddenInput.value = '';
-            if (this.$refs.searchInput) this.$refs.searchInput.focus();
-        }
-    };
-}
+        <!-- 1. Cabeçalho e Destinatário -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700">
+                    1. Destinatário e Dados da Nota
+                </h3>
+            </div>
 
-let itemCount = 0;
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Busca profissional de Cliente -->
+                <div class="lg:col-span-6 relative">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">
+                            Destinatário (Cliente) <span class="text-red-500" x-show="modelo === '55'">*</span>
+                            <span class="text-slate-400 font-normal ml-1">(use ↑ ↓ Enter)</span>
+                        </label>
+                        <button type="button" @click="abrirModalCliente()"
+                                class="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1">
+                            <i class="fas fa-user-plus"></i> Novo Cliente
+                        </button>
+                    </div>
 
-function adicionarItem(produto) {
-    itemCount++;
-    const idx = itemCount;
-    const tbody = document.getElementById('itensBody');
-    const tr = document.createElement('tr');
-    tr.className = 'border-t hover:bg-gray-50';
-    tr.id = `item_${idx}`;
-    tr.innerHTML = `
-        <td class="p-2">
-            <div x-data="produtoSearch(${idx})" class="relative">
-                <input type="hidden" name="produto_id" x-ref="hiddenInput">
-                <input type="text" x-model="query" @input.debounce.300ms="buscar" @keydown.enter.prevent="if (resultados.length) selecionar(resultados[0])"
-                       placeholder="Buscar por código, barras ou nome..."
-                       class="w-56 border border-gray-300 rounded px-2 py-1 text-sm"
-                       x-ref="searchInput">
-                <div x-show="resultados.length > 0 && !selecionado"
-                     class="absolute z-50 mt-1 w-72 bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                    <template x-for="r in resultados" :key="r.id">
-                        <div @click="selecionar(r)"
-                             class="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b text-xs">
-                            <div class="font-medium" x-text="r.nome"></div>
-                            <div class="text-gray-400">
-                                <span x-text="'Cód: ' + r.id"></span>
-                                <span x-show="r.codigo_barras" x-text="' | Barras: ' + r.codigo_barras"></span>
+                    <template x-if="!cliente">
+                        <div class="relative">
+                            <span class="absolute left-3 top-2.5 text-slate-400"><i class="fas fa-search"></i></span>
+                            <input type="text"
+                                   x-model="buscaCliente"
+                                   x-ref="inputCliente"
+                                   @focus="buscarClientes()"
+                                   @input.debounce.250ms="buscarClientes()"
+                                   @keydown.arrow-down.prevent="moverCliente(1)"
+                                   @keydown.arrow-up.prevent="moverCliente(-1)"
+                                   @keydown.enter.prevent="selecionarClienteAtivo()"
+                                   @keydown.escape="resultadosCliente = []"
+                                   placeholder="Digite nome, razão social ou CPF/CNPJ..."
+                                   class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+
+                            <div x-show="resultadosCliente.length > 0"
+                                 @click.outside="resultadosCliente = []"
+                                 class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto divide-y divide-slate-100">
+                                <template x-for="(c, idx) in resultadosCliente" :key="c.id">
+                                    <div @click="selecionarCliente(c)"
+                                         @mouseenter="idxCliente = idx"
+                                         :class="idxCliente === idx ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                                         class="px-3.5 py-2.5 cursor-pointer flex items-center justify-between gap-2">
+                                        <div>
+                                            <div class="text-sm font-semibold text-slate-800" x-text="c.nome"></div>
+                                            <div class="text-xs text-slate-500">
+                                                <span x-text="c.cpf_cnpj"></span>
+                                                <span x-show="c.cidade_uf" x-text="' · ' + c.cidade_uf"></span>
+                                                <span x-show="c.ie" x-text="' · IE: ' + c.ie"></span>
+                                            </div>
+                                        </div>
+                                        <span class="text-[11px] font-medium text-blue-600">Selecionar</span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="cliente">
+                        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
+                            <div>
+                                <div class="text-sm font-bold text-emerald-900 flex items-center gap-1.5">
+                                    <i class="fas fa-check-circle text-emerald-600"></i>
+                                    <span x-text="cliente.nome"></span>
+                                </div>
+                                <div class="text-xs text-emerald-700">
+                                    <span x-text="cliente.cpf_cnpj"></span>
+                                    <span x-show="cliente.cidade_uf" x-text="' · ' + cliente.cidade_uf"></span>
+                                    <span x-show="cliente.ie" x-text="' · IE: ' + cliente.ie"></span>
+                                </div>
+                            </div>
+                            <button type="button" @click="limparCliente()"
+                                    class="px-2.5 py-1 rounded text-xs font-medium text-red-600 hover:bg-red-100">
+                                Alterar
+                            </button>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Modelo</label>
+                    <select name="modelo" x-model="modelo" @change="atualizarSeriePorModelo()"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="55">NF-e (Modelo 55)</option>
+                        <option value="65">NFC-e (Modelo 65)</option>
+                    </select>
+                </div>
+
+                <div class="lg:col-span-1">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Série</label>
+                    <input type="number" name="serie" x-model="serie" min="1"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Natureza da Operação</label>
+                    <input type="text" name="natureza_operacao" value="VENDA DE MERCADORIA"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Finalidade</label>
+                    <select name="finalidade" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="1">1 - Normal</option>
+                        <option value="2">2 - Complementar</option>
+                        <option value="3">3 - Ajuste</option>
+                        <option value="4">4 - Devolução</option>
+                    </select>
+                </div>
+
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Presença do Comprador</label>
+                    <select name="presenca_comprador" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="1" selected>1 - Operação presencial</option>
+                        <option value="0">0 - Não se aplica</option>
+                        <option value="2">2 - Internet</option>
+                        <option value="3">3 - Teleatendimento</option>
+                        <option value="4">4 - NFC-e entrega em domicílio</option>
+                        <option value="5">5 - Presencial fora do estabelecimento</option>
+                        <option value="9">9 - Outros</option>
+                    </select>
+                </div>
+
+                <div class="lg:col-span-6 flex items-end pb-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" name="consumo_final" checked class="rounded border-slate-300 text-blue-600">
+                        <span class="text-sm font-medium text-slate-700">Operação com Consumidor Final</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Busca de Produtos + Dados Fiscais do Item -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700">
+                        2. Produtos e Dados Fiscais
+                    </h3>
+                    <p class="text-xs text-slate-500">Busque o produto, confira/ajuste NCM, CFOP, CST/CSOSN, Origem e alíquotas antes de incluir na nota.</p>
+                </div>
+                <button type="button" @click="abrirModalProduto()"
+                        class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5">
+                    <i class="fas fa-box-open text-blue-600"></i> + Novo Produto
+                </button>
+            </div>
+
+            <!-- Barra de busca de produto -->
+            <div class="relative">
+                <span class="absolute left-3.5 top-3 text-slate-400"><i class="fas fa-barcode"></i></span>
+                <input type="text"
+                       x-model="buscaProduto"
+                       x-ref="inputProduto"
+                       @input.debounce.250ms="buscarProdutos()"
+                       @keydown.arrow-down.prevent="moverProduto(1)"
+                       @keydown.arrow-up.prevent="moverProduto(-1)"
+                       @keydown.enter.prevent="selecionarProdutoAtivo()"
+                       @keydown.escape="resultadosProduto = []"
+                       placeholder="Buscar produto por código, código de barras, referência ou descrição (use ↑ ↓ Enter)..."
+                       class="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+
+                <div x-show="resultadosProduto.length > 0"
+                     @click.outside="resultadosProduto = []"
+                     class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    <template x-for="(p, idx) in resultadosProduto" :key="p.id">
+                        <div @click="carregarRascunhoProduto(p)"
+                             @mouseenter="idxProduto = idx"
+                             :class="idxProduto === idx ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                             class="px-4 py-2.5 cursor-pointer flex items-center justify-between gap-4">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800" x-text="p.nome"></div>
+                                <div class="text-xs text-slate-500 flex flex-wrap gap-x-3">
+                                    <span x-text="'Cód: ' + p.id"></span>
+                                    <span x-show="p.codigo_barras" x-text="'EAN: ' + p.codigo_barras"></span>
+                                    <span x-text="'NCM: ' + p.ncm"></span>
+                                    <span x-text="'CFOP: ' + p.cfop"></span>
+                                    <span x-text="p.csosn ? ('CSOSN: ' + p.csosn) : ('CST: ' + (p.cst || '--'))"></span>
+                                </div>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="text-sm font-bold text-slate-900" x-text="formatMoney(p.preco)"></div>
+                                <div class="text-[11px] text-blue-600 font-medium" x-text="p.unidade"></div>
                             </div>
                         </div>
                     </template>
                 </div>
-                <div x-show="selecionado" class="flex items-center gap-1">
-                    <span class="text-xs font-medium text-blue-700 truncate max-w-[180px]" x-text="selecionado ? selecionado.nome : ''"></span>
-                    <button type="button" @click="limpar()" class="text-red-500 hover:text-red-700 text-xs flex-shrink-0">
-                        <i class="fas fa-times"></i>
+            </div>
+
+            <!-- Painel de Conferência / Edição Fiscal do Produto Selecionado -->
+            <div x-show="rascunho" x-transition class="bg-slate-50 border border-blue-200 rounded-xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100 pb-3">
+                    <div>
+                        <span class="text-xs font-bold uppercase text-blue-700" x-text="editandoIndex !== null ? 'Editando Item da Nota' : 'Configurar Item Selecionado'"></span>
+                        <h4 class="text-base font-bold text-slate-900" x-text="rascunho ? rascunho.descricao : ''"></h4>
+                    </div>
+                    <button type="button" @click="cancelarRascunho()" class="text-xs text-slate-500 hover:text-red-600">
+                        <i class="fas fa-times mr-1"></i> Cancelar seleção
                     </button>
                 </div>
+
+                <!-- Valores Comerciais -->
+                <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+                    <div class="col-span-2 md:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Descrição na Nota</label>
+                        <input type="text" x-model="rascunho.descricao" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Unidade</label>
+                        <input type="text" x-model="rascunho.unidade" maxlength="6" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white uppercase">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Quantidade</label>
+                        <input type="number" x-model.number="rascunho.quantidade" step="0.001" min="0.001"
+                               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Valor Unit. (R$)</label>
+                        <input type="number" x-model.number="rascunho.valor_unitario" step="0.01" min="0"
+                               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Desconto (R$)</label>
+                        <input type="number" x-model.number="rascunho.valor_desconto" step="0.01" min="0"
+                               class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                    </div>
+                </div>
+
+                <!-- Dados Fiscais do Produto -->
+                <div class="pt-2 border-t border-slate-200">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2.5">
+                        <i class="fas fa-balance-scale mr-1 text-blue-600"></i> Dados Fiscais do Produto
+                    </p>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">NCM *</label>
+                            <input type="text" x-model="rascunho.ncm" maxlength="8" placeholder="00000000"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CEST</label>
+                            <input type="text" x-model="rascunho.cest" maxlength="7" placeholder="0000000"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CFOP *</label>
+                            <input type="text" x-model="rascunho.cfop" maxlength="4" placeholder="5102"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Origem</label>
+                            <select x-model="rascunho.origem" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                                <option value="0">0 - Nacional</option>
+                                <option value="1">1 - Estrangeira (Imp. direta)</option>
+                                <option value="2">2 - Estrangeira (Adq. interna)</option>
+                                <option value="3">3 - Nacional (&gt;40% imp.)</option>
+                                <option value="4">4 - Nacional (PPB)</option>
+                                <option value="5">5 - Nacional (&le;40% imp.)</option>
+                                <option value="6">6 - Estrangeira (Sem similar)</option>
+                                <option value="7">7 - Estrangeira (Adq. sem similar)</option>
+                                <option value="8">8 - Nacional (&gt;70% imp.)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CSOSN (Simples)</label>
+                            <select x-model="rascunho.csosn" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                                <option value="">---</option>
+                                <option value="101">101 - Com crédito</option>
+                                <option value="102">102 - Sem crédito</option>
+                                <option value="103">103 - Isenção faixa</option>
+                                <option value="201">201 - Com crédito + ST</option>
+                                <option value="202">202 - Sem crédito + ST</option>
+                                <option value="300">300 - Imune</option>
+                                <option value="400">400 - Não tributada</option>
+                                <option value="500">500 - ICMS cobrado ST</option>
+                                <option value="900">900 - Outros</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CST ICMS (Normal)</label>
+                            <select x-model="rascunho.cst_icms" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                                <option value="">---</option>
+                                <option value="00">00 - Tributada integralmente</option>
+                                <option value="10">10 - Tributada com ST</option>
+                                <option value="20">20 - Redução BC</option>
+                                <option value="40">40 - Isenta</option>
+                                <option value="41">41 - Não tributada</option>
+                                <option value="60">60 - Cobrado por ST</option>
+                                <option value="90">90 - Outras</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Alíq. ICMS (%)</label>
+                            <input type="number" x-model.number="rascunho.aliquota_icms" step="0.01" min="0"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CST PIS</label>
+                            <input type="text" x-model="rascunho.cst_pis" maxlength="2" placeholder="49"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Alíq. PIS (%)</label>
+                            <input type="number" x-model.number="rascunho.aliquota_pis" step="0.01" min="0"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CST COFINS</label>
+                            <input type="text" x-model="rascunho.cst_cofins" maxlength="2" placeholder="49"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Alíq. COFINS (%)</label>
+                            <input type="number" x-model.number="rascunho.aliquota_cofins" step="0.01" min="0"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">CST IPI / Alíq (%)</label>
+                            <div class="flex gap-1">
+                                <input type="text" x-model="rascunho.cst_ipi" maxlength="2" placeholder="CST"
+                                       class="w-1/2 border border-slate-300 rounded-lg px-2 py-1.5 text-sm font-mono bg-white">
+                                <input type="number" x-model.number="rascunho.aliquota_ipi" step="0.01" min="0" placeholder="%"
+                                       class="w-1/2 border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" x-model="rascunho.salvar_fiscal_produto" class="rounded border-slate-300 text-blue-600">
+                        <span class="text-xs font-medium text-slate-700">Salvar estes dados fiscais (NCM, CFOP, CST/CSOSN, Origem, Alíq.) no cadastro do produto</span>
+                    </label>
+                    <div class="flex items-center gap-3">
+                        <span class="text-sm font-bold text-slate-700">
+                            Subtotal: <span class="text-blue-700" x-text="formatMoney((rascunho.quantidade * rascunho.valor_unitario) - (rascunho.valor_desconto || 0))"></span>
+                        </span>
+                        <button type="button" @click="confirmarRascunho()"
+                                class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm">
+                            <i class="fas fa-check mr-1"></i>
+                            <span x-text="editandoIndex !== null ? 'Atualizar Item' : 'Incluir na Nota'"></span>
+                        </button>
+                    </div>
+                </div>
             </div>
-        </td>
-        <td class="p-2"><input type="text" name="ncm" class="w-20 border rounded px-2 py-1 text-sm bg-gray-50" readonly></td>
-        <td class="p-2"><input type="text" name="cfop" class="w-16 border rounded px-2 py-1 text-sm"></td>
-        <td class="p-2">
-            <select name="cst_icms" class="w-16 border rounded px-1 py-1 text-sm">
-                <option value="">---</option>
-                <option value="00">00</option>
-                <option value="10">10</option>
-                <option value="20">20</option>
-                <option value="30">30</option>
-                <option value="40">40</option>
-                <option value="41">41</option>
-                <option value="50">50</option>
-                <option value="60">60</option>
-                <option value="70">70</option>
-                <option value="90">90</option>
-            </select>
-        </td>
-        <td class="p-2">
-            <select name="csosn" class="w-16 border rounded px-1 py-1 text-sm">
-                <option value="">---</option>
-                <option value="101">101</option>
-                <option value="102">102</option>
-                <option value="103">103</option>
-                <option value="201">201</option>
-                <option value="202">202</option>
-                <option value="203">203</option>
-                <option value="300">300</option>
-                <option value="400">400</option>
-                <option value="500">500</option>
-                <option value="900">900</option>
-            </select>
-        </td>
-        <td class="p-2">
-            <select name="origem" class="w-16 border rounded px-1 py-1 text-sm">
-                <option value="0">0-Nac</option>
-                <option value="1">1-Estr</option>
-                <option value="2">2-EstrM</option>
-                <option value="3">3-Nac>40</option>
-                <option value="4">4-NacPPB</option>
-                <option value="5">5-Nac≤40</option>
-                <option value="6">6-EstrDS</option>
-                <option value="7">7-EstrMS</option>
-                <option value="8">8-Nac>70</option>
-            </select>
-        </td>
-        <td class="p-2"><input type="number" name="aliquota_icms" step="0.01" value="0" class="w-16 border rounded px-1 py-1 text-sm"></td>
-        <td class="p-2"><input type="number" name="quantidade" step="0.001" value="1" onchange="calcularLinha(${idx})" class="w-16 border rounded px-1 py-1 text-sm"></td>
-        <td class="p-2"><input type="number" name="valor_unitario" step="0.001" onchange="calcularLinha(${idx})" class="w-20 border rounded px-1 py-1 text-sm"></td>
-        <td class="p-2 font-medium"><span class="total-item">0,00</span></td>
-        <td class="p-2">
-            <button type="button" onclick="this.closest('tr').remove(); recalcularTotal();"
-                    class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>
-        </td>
-    `;
-    tbody.appendChild(tr);
 
-    if (produto) {
-        carregarProdutoNoItem(idx, produto);
-    }
-}
+            <!-- Tabela de Itens Incluídos -->
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-600">
+                        <tr>
+                            <th class="px-3 py-2.5 text-left">#</th>
+                            <th class="px-3 py-2.5 text-left">Produto</th>
+                            <th class="px-3 py-2.5 text-left">NCM / CFOP</th>
+                            <th class="px-3 py-2.5 text-left">CST / CSOSN / Origem</th>
+                            <th class="px-3 py-2.5 text-right">Qtd</th>
+                            <th class="px-3 py-2.5 text-right">Unit.</th>
+                            <th class="px-3 py-2.5 text-right">Desc.</th>
+                            <th class="px-3 py-2.5 text-right">Total</th>
+                            <th class="px-3 py-2.5 text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-if="itens.length === 0">
+                            <tr>
+                                <td colspan="9" class="px-4 py-8 text-center text-slate-400 text-sm">
+                                    Nenhum produto adicionado. Use a barra acima para buscar e configurar os itens da nota.
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="(it, idx) in itens" :key="idx">
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-3 py-2.5 text-slate-500 font-mono text-xs" x-text="idx + 1"></td>
+                                <td class="px-3 py-2.5">
+                                    <div class="font-semibold text-slate-800" x-text="it.descricao"></div>
+                                    <div class="text-xs text-slate-400" x-text="'Cód: ' + it.produto_id + ' · ' + it.unidade"></div>
+                                </td>
+                                <td class="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                    <div x-text="'NCM: ' + it.ncm"></div>
+                                    <div x-text="'CFOP: ' + it.cfop"></div>
+                                </td>
+                                <td class="px-3 py-2.5 text-xs text-slate-700">
+                                    <div x-text="it.csosn ? ('CSOSN ' + it.csosn) : ('CST ' + (it.cst_icms || '--'))"></div>
+                                    <div class="text-slate-400" x-text="'Orig: ' + it.origem + ' · ICMS ' + it.aliquota_icms + '%'"></div>
+                                </td>
+                                <td class="px-3 py-2.5 text-right font-mono" x-text="it.quantidade"></td>
+                                <td class="px-3 py-2.5 text-right font-mono" x-text="formatMoney(it.valor_unitario)"></td>
+                                <td class="px-3 py-2.5 text-right font-mono text-slate-500" x-text="formatMoney(it.valor_desconto || 0)"></td>
+                                <td class="px-3 py-2.5 text-right font-bold text-slate-900" x-text="formatMoney((it.quantidade * it.valor_unitario) - (it.valor_desconto || 0))"></td>
+                                <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                                    <button type="button" @click="editarItem(idx)" title="Editar dados fiscais e valores"
+                                            class="px-2 py-1 text-xs text-blue-600 hover:bg-blue-50 rounded">
+                                        <i class="fas fa-edit"></i> Fiscal
+                                    </button>
+                                    <button type="button" @click="removerItem(idx)" title="Remover"
+                                            class="px-2 py-1 text-xs text-red-600 hover:bg-red-50 rounded">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
 
-function produtoSearch(idx) {
+        <!-- 3. Pagamento, Transporte e Observações -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
+                    3. Pagamento e Observações
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Forma de Pagamento</label>
+                        <select name="tipo_pagamento" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="">Padrão (Dinheiro)</option>
+                            {% for tp in tipos_pagamento %}
+                            <option value="{{ tp.pk_tipo_pagamento }}">{{ tp.tipo_pagamento }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Valor do Pagamento (R$)</label>
+                        <input type="number" name="valor_pagamento" step="0.01" x-model="valorPagamento"
+                               placeholder="Automático = Total"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Informações Adicionais / Complementares</label>
+                    <textarea name="informacoes_adicionais" rows="2" placeholder="Observações que sairão no DANFE..."
+                              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
+                    4. Transporte / Frete
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Modalidade do Frete</label>
+                        <select name="modalidade_frete" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="9">9 - Sem Frete</option>
+                            <option value="0">0 - Por conta do Emitente</option>
+                            <option value="1">1 - Por conta do Destinatário</option>
+                            <option value="2">2 - Por conta de Terceiros</option>
+                            <option value="3">3 - Próprio - Remetente</option>
+                            <option value="4">4 - Próprio - Destinatário</option>
+                        </select>
+                    </div>
+                    <div class="relative">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Transportadora</label>
+                        <template x-if="!transportadora">
+                            <div>
+                                <input type="text" x-model="buscaTransp" @input.debounce.250ms="buscarTransportadoras()"
+                                       @keydown.arrow-down.prevent="moverTransp(1)" @keydown.arrow-up.prevent="moverTransp(-1)"
+                                       @keydown.enter.prevent="selecionarTranspAtiva()" @keydown.escape="resultadosTransp = []"
+                                       placeholder="Buscar transportadora..."
+                                       class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                <div x-show="resultadosTransp.length > 0" @click.outside="resultadosTransp = []"
+                                     class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto divide-y">
+                                    <template x-for="(t, idx) in resultadosTransp" :key="t.id">
+                                        <div @click="transportadora = t; resultadosTransp = []; buscaTransp = ''"
+                                             :class="idxTransp === idx ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                                             class="px-3 py-2 text-xs cursor-pointer" x-text="t.text"></div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="transportadora">
+                            <div class="flex items-center justify-between px-3 py-2 bg-slate-100 rounded-lg text-xs">
+                                <span class="truncate font-medium" x-text="transportadora.text"></span>
+                                <button type="button" @click="transportadora = null" class="text-red-600 ml-2"><i class="fas fa-times"></i></button>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Volumes</label>
+                            <input type="number" name="volumes" value="0" min="0" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Espécie</label>
+                            <input type="text" name="especie" placeholder="CAIXA" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Peso Bruto (kg)</label>
+                            <input type="number" name="peso_bruto" step="0.001" value="0" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Peso Líquido (kg)</label>
+                            <input type="number" name="peso_liquido" step="0.001" value="0" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rodapé Total + Botões -->
+        <div class="bg-slate-900 text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+            <div>
+                <div class="text-xs uppercase tracking-wider text-slate-400">Total da Nota Fiscal</div>
+                <div class="text-2xl font-extrabold text-emerald-400" x-text="formatMoney(totalNota)"></div>
+                <div class="text-xs text-slate-400" x-text="itens.length + ' item(ns) incluído(s)'"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{% url 'fiscal:nfe_list' %}" class="px-4 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-medium">
+                    Cancelar
+                </a>
+                <button type="submit" @click="acao = 'salvar'"
+                        class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-sm font-semibold">
+                    <i class="fas fa-save mr-1"></i> Salvar Digitação
+                </button>
+                <button type="submit" @click="acao = 'transmitir'"
+                        class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-bold shadow">
+                    <i class="fas fa-paper-plane mr-1"></i> Salvar e Transmitir
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <!-- Modal Rápido: Novo Cliente -->
+    <div x-show="modalCliente" x-cloak class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h4 class="font-bold text-slate-900">Cadastro Rápido de Cliente</h4>
+                <button type="button" @click="modalCliente = false" class="text-slate-400 hover:text-slate-700"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nome / Razão Social *</label>
+                    <input type="text" x-model="novoCli.nome" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">CPF / CNPJ</label>
+                    <input type="text" x-model="novoCli.cpf_cnpj" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Celular / WhatsApp</label>
+                    <input type="text" x-model="novoCli.telefone" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" @click="modalCliente = false" class="px-4 py-2 rounded-lg border text-sm">Cancelar</button>
+                <button type="button" @click="salvarNovoCliente()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">Salvar Cliente</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Rápido: Novo Produto -->
+    <div x-show="modalProduto" x-cloak class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h4 class="font-bold text-slate-900">Cadastro Rápido de Produto</h4>
+                <button type="button" @click="modalProduto = false" class="text-slate-400 hover:text-slate-700"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nome do Produto *</label>
+                    <input type="text" x-model="novoProd.nome" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Preço Venda (R$)</label>
+                        <input type="number" step="0.01" x-model.number="novoProd.preco_venda" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">NCM</label>
+                        <input type="text" maxlength="8" x-model="novoProd.ncm" placeholder="00000000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono">
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" @click="modalProduto = false" class="px-4 py-2 rounded-lg border text-sm">Cancelar</button>
+                <button type="button" @click="salvarNovoProduto()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">Salvar e Selecionar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function nfeManualApp() {
     return {
-        query: '',
-        resultados: [],
-        selecionado: null,
-        async buscar() {
-            if (this.query.length < 2) { this.resultados = []; return; }
-            const r = await fetch(`/fiscal/api/buscar-produtos-fiscal/?q=${encodeURIComponent(this.query)}`);
+        modelo: '55',
+        serie: {{ empresa.serie_nfe|default:1 }},
+        serieNfe: {{ empresa.serie_nfe|default:1 }},
+        serieNfce: {{ empresa.serie_nfce|default:1 }},
+        acao: 'salvar',
+
+        cliente: null,
+        buscaCliente: '',
+        resultadosCliente: [],
+        idxCliente: 0,
+
+        transportadora: null,
+        buscaTransp: '',
+        resultadosTransp: [],
+        idxTransp: 0,
+
+        buscaProduto: '',
+        resultadosProduto: [],
+        idxProduto: 0,
+
+        rascunho: null,
+        editandoIndex: null,
+        itens: [],
+        valorPagamento: '',
+
+        modalCliente: false,
+        novoCli: { nome: '', cpf_cnpj: '', telefone: '' },
+        modalProduto: false,
+        novoProd: { nome: '', preco_venda: 0, ncm: '' },
+
+        get totalNota() {
+            return this.itens.reduce((acc, it) => {
+                return acc + ((Number(it.quantidade) || 0) * (Number(it.valor_unitario) || 0)) - (Number(it.valor_desconto) || 0);
+            }, 0);
+        },
+
+        formatMoney(val) {
+            return 'R$ ' + (Number(val) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+
+        atualizarSeriePorModelo() {
+            this.serie = this.modelo === '65' ? this.serieNfce : this.serieNfe;
+        },
+
+        async buscarClientes() {
+            const r = await fetch(`{% url 'fiscal:api_buscar_clientes' %}?q=${encodeURIComponent(this.buscaCliente)}`);
             const d = await r.json();
-            this.resultados = d.results;
+            this.resultadosCliente = d.results || [];
+            this.idxCliente = 0;
         },
-        selecionar(r) {
-            this.selecionado = r;
-            this.query = '';
-            this.resultados = [];
-            this.$refs.hiddenInput.value = r.id;
-            carregarProdutoNoItem(idx, r);
+        moverCliente(delta) {
+            if (!this.resultadosCliente.length) return;
+            this.idxCliente = (this.idxCliente + delta + this.resultadosCliente.length) % this.resultadosCliente.length;
         },
-        limpar() {
-            this.selecionado = null;
-            this.query = '';
-            this.resultados = [];
-            this.$refs.hiddenInput.value = '';
-            if (this.$refs.searchInput) this.$refs.searchInput.focus();
+        selecionarClienteAtivo() {
+            if (this.resultadosCliente.length) {
+                this.selecionarCliente(this.resultadosCliente[this.idxCliente] || this.resultadosCliente[0]);
+            }
+        },
+        selecionarCliente(c) {
+            this.cliente = c;
+            this.buscaCliente = '';
+            this.resultadosCliente = [];
+        },
+        limparCliente() {
+            this.cliente = null;
+            this.$nextTick(() => this.$refs.inputCliente && this.$refs.inputCliente.focus());
+        },
+
+        async buscarTransportadoras() {
+            const r = await fetch(`{% url 'fiscal:api_buscar_transportadoras' %}?q=${encodeURIComponent(this.buscaTransp)}`);
+            const d = await r.json();
+            this.resultadosTransp = d.results || [];
+            this.idxTransp = 0;
+        },
+        moverTransp(delta) {
+            if (!this.resultadosTransp.length) return;
+            this.idxTransp = (this.idxTransp + delta + this.resultadosTransp.length) % this.resultadosTransp.length;
+        },
+        selecionarTranspAtiva() {
+            if (this.resultadosTransp.length) {
+                this.transportadora = this.resultadosTransp[this.idxTransp] || this.resultadosTransp[0];
+                this.resultadosTransp = [];
+                this.buscaTransp = '';
+            }
+        },
+
+        async buscarProdutos() {
+            if (!this.buscaProduto.trim()) { this.resultadosProduto = []; return; }
+            const r = await fetch(`{% url 'fiscal:api_buscar_produtos_fiscal' %}?q=${encodeURIComponent(this.buscaProduto)}`);
+            const d = await r.json();
+            this.resultadosProduto = d.results || [];
+            this.idxProduto = 0;
+        },
+        moverProduto(delta) {
+            if (!this.resultadosProduto.length) return;
+            this.idxProduto = (this.idxProduto + delta + this.resultadosProduto.length) % this.resultadosProduto.length;
+        },
+        selecionarProdutoAtivo() {
+            if (this.resultadosProduto.length) {
+                this.carregarRascunhoProduto(this.resultadosProduto[this.idxProduto] || this.resultadosProduto[0]);
+            }
+        },
+
+        carregarRascunhoProduto(p) {
+            this.editandoIndex = null;
+            this.rascunho = {
+                produto_id: p.id,
+                descricao: p.nome,
+                unidade: p.unidade || 'UN',
+                quantidade: 1,
+                valor_unitario: Number(p.preco || 0),
+                valor_desconto: 0,
+                ncm: p.ncm || '00000000',
+                cest: p.cest || '0000000',
+                cfop: p.cfop || '5102',
+                origem: p.origem || '0',
+                csosn: p.csosn || '',
+                cst_icms: p.cst || '',
+                aliquota_icms: Number(p.aliq || 0),
+                cst_pis: p.cst_pis || '49',
+                aliquota_pis: Number(p.aliq_pis || 0),
+                cst_cofins: p.cst_cofins || '49',
+                aliquota_cofins: Number(p.aliq_cofins || 0),
+                cst_ipi: p.cst_ipi || '',
+                c_enq_ipi: p.c_enq_ipi || '999',
+                aliquota_ipi: Number(p.aliq_ipi || 0),
+                salvar_fiscal_produto: false,
+            };
+            this.buscaProduto = '';
+            this.resultadosProduto = [];
+        },
+
+        cancelarRascunho() {
+            this.rascunho = null;
+            this.editandoIndex = null;
+        },
+
+        confirmarRascunho() {
+            if (!this.rascunho) return;
+            const item = { ...this.rascunho };
+            if (this.editandoIndex !== null) {
+                this.itens.splice(this.editandoIndex, 1, item);
+            } else {
+                this.itens.push(item);
+            }
+            this.rascunho = null;
+            this.editandoIndex = null;
+            this.valorPagamento = this.totalNota.toFixed(2);
+            this.$nextTick(() => this.$refs.inputProduto && this.$refs.inputProduto.focus());
+        },
+
+        editarItem(idx) {
+            this.editandoIndex = idx;
+            this.rascunho = { ...this.itens[idx] };
+        },
+
+        removerItem(idx) {
+            this.itens.splice(idx, 1);
+            this.valorPagamento = this.totalNota > 0 ? this.totalNota.toFixed(2) : '';
+        },
+
+        abrirModalCliente() {
+            this.novoCli = { nome: '', cpf_cnpj: '', telefone: '' };
+            this.modalCliente = true;
+        },
+        async salvarNovoCliente() {
+            if (!this.novoCli.nome.trim()) { alert('Informe o nome do cliente.'); return; }
+            const r = await fetch("{% url 'servicos:api_cliente_criar' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                },
+                body: JSON.stringify(this.novoCli),
+            });
+            const d = await r.json();
+            if (!r.ok || d.erro) { alert(d.erro || 'Erro ao cadastrar cliente.'); return; }
+            this.selecionarCliente({
+                id: d.id,
+                nome: d.nome,
+                cpf_cnpj: d.cpf_cnpj || '---',
+                cidade_uf: '',
+                ie: '',
+            });
+            this.modalCliente = false;
+        },
+
+        abrirModalProduto() {
+            this.novoProd = { nome: '', preco_venda: 0, ncm: '' };
+            this.modalProduto = true;
+        },
+        async salvarNovoProduto() {
+            if (!this.novoProd.nome.trim()) { alert('Informe o nome do produto.'); return; }
+            const r = await fetch("{% url 'servicos:api_produto_criar' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                },
+                body: JSON.stringify(this.novoProd),
+            });
+            const d = await r.json();
+            if (!r.ok || d.erro) { alert(d.erro || 'Erro ao cadastrar produto.'); return; }
+            this.carregarRascunhoProduto({
+                id: d.id,
+                nome: d.nome,
+                preco: d.preco_venda || this.novoProd.preco_venda || 0,
+                ncm: d.ncm || this.novoProd.ncm || '00000000',
+                cfop: '5102',
+                csosn: '102',
+                origem: '0',
+                unidade: 'UN',
+            });
+            this.modalProduto = false;
+        },
+
+        prepararEnvio(e) {
+            if (this.modelo === '55' && !this.cliente) {
+                e.preventDefault();
+                alert('Selecione o destinatário (cliente) para emitir a NF-e.');
+                return;
+            }
+            if (this.itens.length === 0) {
+                e.preventDefault();
+                alert('Adicione pelo menos um produto à nota fiscal.');
+                return;
+            }
         }
     };
 }
-
-function carregarProdutoNoItem(idx, prod) {
-    const tr = document.getElementById(`item_${idx}`);
-    if (!tr) return;
-
-    const inputs = tr.querySelectorAll('input, select');
-
-    inputs.forEach(inp => {
-        if (inp.name === 'ncm') inp.value = prod.ncm || '00000000';
-        if (inp.name === 'cfop') inp.value = prod.cfop || '5102';
-        if (inp.name === 'origem') inp.value = prod.origem || '0';
-        if (inp.name === 'aliquota_icms') inp.value = prod.aliq || 0;
-
-        if (inp.name === 'cst_icms') {
-            const cst = prod.cst || '';
-            for (let opt of inp.options) {
-                if (opt.value === cst) { opt.selected = true; break; }
-            }
-        }
-
-        if (inp.name === 'csosn') {
-            const cst = prod.cst || '';
-            for (let opt of inp.options) {
-                if (opt.value === cst) { opt.selected = true; break; }
-            }
-        }
-    });
-
-    const vUnit = tr.querySelector('input[name="valor_unitario"]');
-    if (vUnit && (!vUnit.value || vUnit.value === '0')) {
-        vUnit.value = prod.preco || 0;
-    }
-
-    calcularLinha(idx);
-}
-
-function calcularLinha(idx) {
-    const tr = document.getElementById(`item_${idx}`);
-    if (!tr) return;
-    const qtd = parseFloat(tr.querySelector('input[name="quantidade"]').value) || 0;
-    const vUnit = parseFloat(tr.querySelector('input[name="valor_unitario"]').value) || 0;
-    const total = qtd * vUnit;
-    tr.querySelector('.total-item').textContent = total.toFixed(2).replace('.', ',');
-    recalcularTotal();
-}
-
-function recalcularTotal() {
-    let total = 0;
-    document.querySelectorAll('.total-item').forEach(el => {
-        total += parseFloat(el.textContent.replace(',', '.')) || 0;
-    });
-    document.getElementById('totalGeral').textContent = total.toFixed(2).replace('.', ',');
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    adicionarItem();
-});
 </script>
 {% endblock %}
