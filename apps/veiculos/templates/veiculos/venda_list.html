@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}Vendas de Veículos{% endblock %}
+{% block page_title %}Vendas de Veículos{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-6 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Vendas de Veículos</h1>
+            <p class="text-sm text-slate-500">{{ qtd_vendas }} venda(s) concluída(s) · Total: <strong class="text-emerald-700">R$ {{ total_vendas|floatformat:2 }}</strong></p>
+        </div>
+        <div class="flex gap-2">
+            <a href="{% url 'veiculos:veiculo_list' %}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50">
+                <i class="fas fa-car mr-1"></i> Estoque / Pátio
+            </a>
+            <a href="{% url 'veiculos:venda_create' %}" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">
+                <i class="fas fa-handshake mr-1"></i> Nova Venda
+            </a>
+        </div>
+    </div>
+
+    <form method="get" class="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end shadow-sm">
+        <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Buscar</label>
+            <input type="text" name="q" value="{{ filtros.q }}" placeholder="Nº venda, cliente, CPF/CNPJ, placa ou modelo..."
+                   class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Data Início</label>
+            <input type="date" name="data_ini" value="{{ filtros.data_ini }}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Data Fim</label>
+            <input type="date" name="data_fim" value="{{ filtros.data_fim }}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold">
+            <i class="fas fa-search mr-1"></i> Filtrar
+        </button>
+    </form>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-600 border-b">
+                <tr>
+                    <th class="px-4 py-3 text-left">Nº / Data</th>
+                    <th class="px-4 py-3 text-left">Veículo</th>
+                    <th class="px-4 py-3 text-left">Cliente</th>
+                    <th class="px-4 py-3 text-left">Troca</th>
+                    <th class="px-4 py-3 text-right">Valor Venda</th>
+                    <th class="px-4 py-3 text-center">NF-e Saída</th>
+                    <th class="px-4 py-3 text-center">Status</th>
+                    <th class="px-4 py-3 text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for vd in vendas %}
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3">
+                        <div class="font-bold text-slate-900">{{ vd.numero }}</div>
+                        <div class="text-xs text-slate-500">{{ vd.data_venda|date:"d/m/Y" }}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="font-semibold text-slate-800">{{ vd.veiculo.marca.nome }} {{ vd.veiculo.modelo.nome }}</div>
+                        <div class="text-xs text-slate-500 font-mono">{{ vd.veiculo.placa|default:"S/PLACA" }} · {{ vd.veiculo.ano_fabricacao }}/{{ vd.veiculo.ano_modelo }}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium text-slate-800">{{ vd.cliente.nome }}</div>
+                        <div class="text-xs text-slate-400">{{ vd.cliente.cpf_cnpj|default:"" }}</div>
+                    </td>
+                    <td class="px-4 py-3 text-xs">
+                        {% if vd.veiculo_troca %}
+                            <div class="font-semibold text-indigo-700">{{ vd.veiculo_troca.marca.nome }} {{ vd.veiculo_troca.modelo.nome }}</div>
+                            <div class="text-slate-500">R$ {{ vd.valor_troca|floatformat:2 }}</div>
+                        {% else %}
+                            <span class="text-slate-400">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right font-mono font-bold text-emerald-700">R$ {{ vd.valor_venda|floatformat:2 }}</td>
+                    <td class="px-4 py-3 text-center">
+                        {% if vd.nfe_venda %}
+                            <a href="{% url 'fiscal:nfe_detail' vd.nfe_venda.pk %}" class="px-2 py-1 rounded bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100">
+                                NF #{{ vd.nfe_venda.numero }} ({{ vd.nfe_venda.get_status_display }})
+                            </a>
+                        {% else %}
+                            <span class="text-xs text-slate-400">Sem NF-e</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                        {% if vd.status == 'CONCLUIDA' %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Concluída</span>
+                        {% else %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800">Cancelada</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                        <a href="{% url 'veiculos:venda_detail' vd.pk %}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
+                            Detalhes
+                        </a>
+                        <a href="{% url 'veiculos:venda_print' vd.pk %}" target="_blank" class="px-2 py-1 rounded-lg text-blue-600 hover:bg-blue-50 text-xs" title="Imprimir Recibo/Contrato">
+                            <i class="fas fa-print"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="px-4 py-10 text-center text-slate-400">Nenhuma venda registrada ainda.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

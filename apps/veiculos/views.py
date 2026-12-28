@@ -5,13 +5,15 @@ from django.db.models import Count, Sum
 from django.http import JsonResponse
 from django.urls import reverse
 
-from .models import MarcaVeiculo, ModeloVeiculo, Veiculo
+from .models import MarcaVeiculo, ModeloVeiculo, PagamentoVendaVeiculo, Veiculo, VendaVeiculo
 from .forms import VeiculoForm
 from .services import FipeClient, ConsultaPlacaClient, normalizar_placa
 
 
 @login_required
 def dashboard(request):
+    from django.utils import timezone
+    hoje = timezone.localdate()
     total = Veiculo.objects.count()
     por_status = (
         Veiculo.objects.values('status')
@@ -22,40 +24,46 @@ def dashboard(request):
     valor_estoque = Veiculo.objects.filter(
         status__in=['EM_ESTOQUE', 'RESERVADO']
     ).aggregate(total=Sum('preco_venda'))['total'] or 0
+    vendas_mes = VendaVeiculo.objects.filter(
+        status='CONCLUIDA',
+        data_venda__year=hoje.year,
+        data_venda__month=hoje.month,
+    ).aggregate(total=Sum('valor_venda'), qtd=Count('id'))
 
     context = {
         'total': total,
         'status_resumo': status_resumo,
         'valor_estoque': valor_estoque,
-        'recentes': Veiculo.objects.select_related('marca', 'modelo')[:10],
+        'vendas_mes_total': vendas_mes['total'] or 0,
+        'vendas_mes_qtd': vendas_mes['qtd'] or 0,
+        'recentes': Veiculo.objects.select_related('marca', 'modelo', 'dono_recibo', 'nfe_compra')[:8],
+        'vendas_recentes': VendaVeiculo.objects.select_related('veiculo__marca', 'veiculo__modelo', 'cliente', 'nfe_venda')[:8],
     }
     return render(request, 'veiculos/dashboard.html', context)
 
 
 @login_required
 def veiculo_list(request):
-    veiculos = Veiculo.objects.select_related('marca', 'modelo', 'local')
+    from django.db.models import Q
+    veiculos = Veiculo.objects.select_related('marca', 'modelo', 'local', 'dono_recibo', 'nfe_compra')
     filtro_status = request.GET.get('status', '')
-    busca = request.GET.get('q', '')
+    busca = request.GET.get('q', '').strip()
     if filtro_status:
         veiculos = veiculos.filter(status=filtro_status)
     if busca:
-        from django.db.models import Q
         veiculos = veiculos.filter(
             Q(chassi__icontains=busca) |
             Q(placa__icontains=busca) |
-            Q(renavam__icontains=busca)
+            Q(renavam__icontains=busca) |
+            Q(marca__nome__icontains=busca) |
+            Q(modelo__nome__icontains=busca) |
+            Q(dono_recibo__nome__icontains=busca)
         )
-    from apps.cadastros.models import Pessoa, TipoPagamento
     context = {
         'veiculos': veiculos,
         'filtro_status': filtro_status,
         'busca': busca,
         'status_choices': Veiculo.STATUS_CHOICES,
-        'clientes': Pessoa.objects.filter(cliente=True)[:100],
-        'tipos_pagamento': TipoPagamento.objects.filter(ativo=True),
-        'veiculos_entrada': Veiculo.objects.filter(status__in=['EM_ESTOQUE', 'EM_AVALIACAO'])
-                                  .select_related('marca', 'modelo'),
     }
     return render(request, 'veiculos/veiculo_list.html', context)
 
@@ -362,18 +370,210 @@ def modelo_delete(request, pk):
 
 
 @login_required
+def venda_list(request):
+    from django.db.models import Q
+    vendas = VendaVeiculo.objects.select_related(
+        'veiculo__marca', 'veiculo__modelo', 'veiculo_troca__marca', 'veiculo_troca__modelo',
+        'cliente', 'vendedor', 'nfe_venda'
+    )
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '').strip()
+    data_ini = request.GET.get('data_ini', '').strip()
+    data_fim = request.GET.get('data_fim', '').strip()
+    if q:
+        vendas = vendas.filter(
+            Q(numero__icontains=q) |
+            Q(cliente__nome__icontains=q) |
+            Q(cliente__cpf_cnpj__icontains=q) |
+            Q(veiculo__placa__icontains=q) |
+            Q(veiculo__modelo__nome__icontains=q)
+        )
+    if status:
+        vendas = vendas.filter(status=status)
+    if data_ini:
+        vendas = vendas.filter(data_venda__gte=data_ini)
+    if data_fim:
+        vendas = vendas.filter(data_venda__lte=data_fim)
+
+    totais = vendas.filter(status='CONCLUIDA').aggregate(total=Sum('valor_venda'), qtd=Count('id'))
+    return render(request, 'veiculos/venda_list.html', {
+        'vendas': vendas[:100],
+        'filtros': {'q': q, 'status': status, 'data_ini': data_ini, 'data_fim': data_fim},
+        'total_vendas': totais['total'] or 0,
+        'qtd_vendas': totais['qtd'] or 0,
+    })
+
+
+@login_required
+def venda_create(request, veiculo_pk=None):
+    import json
+    from django.utils import timezone
+    from apps.cadastros.models import Pessoa, TipoPagamento
+    from .services import vender_veiculo
+
+    veiculos_disp = Veiculo.objects.filter(
+        status__in=['EM_ESTOQUE', 'RESERVADO']
+    ).select_related('marca', 'modelo', 'dono_recibo').order_by('-atualizado_em')
+    veiculos_troca = Veiculo.objects.filter(
+        status__in=['EM_AVALIACAO', 'EM_ESTOQUE']
+    ).select_related('marca', 'modelo').order_by('-atualizado_em')
+    tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('tipo_pagamento')
+    vendedores = Pessoa.objects.filter(vendedor=True, inativo=False).order_by('nome')
+    marcas = MarcaVeiculo.objects.all()
+
+    veiculo_sel = None
+    if veiculo_pk:
+        veiculo_sel = get_object_or_404(Veiculo.objects.select_related('marca', 'modelo'), pk=veiculo_pk)
+
+    if request.method == 'POST':
+        try:
+            veiculo_id = request.POST.get('veiculo_id') or veiculo_pk
+            cliente_id = request.POST.get('cliente_id')
+            if not veiculo_id:
+                raise ValueError('Selecione o veículo a ser vendido.')
+            if not cliente_id:
+                raise ValueError('Selecione o cliente comprador.')
+
+            pagamentos = json.loads(request.POST.get('pagamentos_json') or '[]')
+            troca_modo = request.POST.get('troca_modo') or 'nenhum'
+            veiculo_troca_id = None
+            troca_novo = None
+            valor_troca = 0
+            if troca_modo == 'existente':
+                veiculo_troca_id = request.POST.get('veiculo_troca_id') or None
+                valor_troca = request.POST.get('valor_troca') or 0
+            elif troca_modo == 'novo':
+                troca_novo = json.loads(request.POST.get('troca_novo_json') or '{}')
+                valor_troca = request.POST.get('valor_troca') or 0
+
+            acao = request.POST.get('acao', 'salvar')
+            gerar_nfe = request.POST.get('gerar_nfe') in ('on', '1', 'true') or acao == 'transmitir'
+            transmitir_nfe = acao == 'transmitir'
+
+            resultado = vender_veiculo(
+                veiculo_id=int(veiculo_id),
+                cliente_id=int(cliente_id),
+                pagamentos=pagamentos,
+                veiculo_troca_id=veiculo_troca_id,
+                troca_novo=troca_novo,
+                valor_troca=valor_troca,
+                valor_venda=request.POST.get('valor_venda'),
+                desconto=request.POST.get('desconto') or 0,
+                data_venda=request.POST.get('data_venda') or timezone.localdate(),
+                vendedor_id=request.POST.get('vendedor_id') or None,
+                observacoes=request.POST.get('observacoes') or '',
+                gerar_nfe=gerar_nfe,
+                transmitir_nfe=transmitir_nfe,
+                usuario=request.user,
+            )
+            venda = resultado['venda']
+            messages.success(request, f'Venda {venda.numero} registrada com sucesso!')
+            return redirect('veiculos:venda_detail', pk=venda.pk)
+        except Exception as exc:
+            messages.error(request, f'Erro ao registrar venda: {exc}')
+
+    veiculos_json = json.dumps([
+        {
+            'id': v.pk,
+            'titulo': f'{v.marca.nome} {v.modelo.nome} {v.ano_fabricacao}/{v.ano_modelo}',
+            'placa': v.placa or 'S/PLACA',
+            'chassi': v.chassi,
+            'cor': v.cor or '',
+            'km': v.kilometragem,
+            'custo_total': float(v.custo_total),
+            'preco_venda': float(v.preco_venda or 0),
+            'fipe': float(v.tabela_fipe or 0),
+            'dono_recibo': v.dono_recibo.nome if v.dono_recibo_id else '',
+            'tem_nfe_compra': bool(v.nfe_compra_id),
+        }
+        for v in veiculos_disp
+    ])
+    tipos_json = json.dumps([
+        {'id': tp.pk_tipo_pagamento, 'nome': tp.tipo_pagamento}
+        for tp in tipos_pagamento
+    ])
+
+    return render(request, 'veiculos/venda_form.html', {
+        'veiculos_disp': veiculos_disp,
+        'veiculos_troca': veiculos_troca,
+        'veiculo_sel': veiculo_sel,
+        'veiculos_json': veiculos_json,
+        'tipos_json': tipos_json,
+        'tipos_pagamento': tipos_pagamento,
+        'vendedores': vendedores,
+        'marcas': marcas,
+        'hoje': timezone.localdate().isoformat(),
+    })
+
+
+@login_required
+def venda_detail(request, pk):
+    from apps.cadastros.models import TituloFinanceiro
+    venda = get_object_or_404(
+        VendaVeiculo.objects.select_related(
+            'veiculo__marca', 'veiculo__modelo', 'veiculo__dono_recibo', 'veiculo__nfe_compra',
+            'veiculo_troca__marca', 'veiculo_troca__modelo', 'veiculo_troca__nfe_compra',
+            'cliente', 'vendedor', 'nfe_venda', 'movimentacao',
+        ).prefetch_related('pagamentos__tipo_pagamento'),
+        pk=pk,
+    )
+    titulos = []
+    if venda.movimentacao_id:
+        titulos = list(TituloFinanceiro.objects.filter(
+            movimentacao_estoque_id=venda.movimentacao_id
+        ).select_related('tipo_pagamento').order_by('data_vencimento'))
+    return render(request, 'veiculos/venda_detail.html', {
+        'venda': venda,
+        'titulos': titulos,
+    })
+
+
+@login_required
+def venda_print(request, pk):
+    from apps.cadastros.models import Empresa
+    venda = get_object_or_404(
+        VendaVeiculo.objects.select_related(
+            'veiculo__marca', 'veiculo__modelo', 'veiculo_troca__marca', 'veiculo_troca__modelo',
+            'cliente', 'vendedor', 'nfe_venda',
+        ).prefetch_related('pagamentos__tipo_pagamento', 'cliente__enderecos__cidade__estado'),
+        pk=pk,
+    )
+    empresa = Empresa.objects.select_related('pessoa', 'cidade_sede__estado').first()
+    return render(request, 'veiculos/venda_print.html', {
+        'venda': venda,
+        'empresa': empresa,
+    })
+
+
+@login_required
+def venda_cancelar(request, pk):
+    if request.method == 'POST':
+        from .services import cancelar_venda_veiculo
+        try:
+            cancelar_venda_veiculo(pk)
+            messages.success(request, 'Venda cancelada e veículo retornado ao estoque.')
+        except Exception as exc:
+            messages.error(request, f'Não foi possível cancelar: {exc}')
+    return redirect('veiculos:venda_detail', pk=pk)
+
+
+@login_required
 def api_pessoas(request):
     from apps.cadastros.models import Pessoa
     tipo = request.GET.get('tipo', 'cliente')
-    qs = Pessoa.objects.all()
+    qs = Pessoa.objects.filter(inativo=False).prefetch_related('enderecos__cidade__estado')
     if tipo == 'cliente':
         qs = qs.filter(cliente=True)
     elif tipo == 'fornecedor':
         qs = qs.filter(fornecedor=True)
-    q = request.GET.get('q', '')
+    q = request.GET.get('q', '').strip()
     if q:
         qs = qs.filter(nome__icontains=q) | qs.filter(cpf_cnpj__icontains=q)
-    dados = [{'id': p.pk, 'nome': p.nome, 'cpf_cnpj': p.cpf_cnpj or ''} for p in qs[:20]]
+    dados = []
+    for p in qs.order_by('nome')[:25]:
+        end = p.enderecos.first()
+        cid = f'{end.cidade.nome}/{end.cidade.estado.uf}' if end and end.cidade_id and end.cidade.estado_id else ''
+        dados.append({'id': p.pk, 'nome': p.nome, 'cpf_cnpj': p.cpf_cnpj or '---', 'cidade_uf': cid})
     return JsonResponse(dados, safe=False)
 
 
@@ -404,13 +604,18 @@ def api_veiculos_entrada(request):
 
 @login_required
 def veiculo_vender_api(request, pk):
-    """Processa a venda do veículo via POST (JSON ou form)."""
+    """Endpoint legado redirecionado para o novo serviço vender_veiculo."""
     if request.method != 'POST':
         return JsonResponse({'erro': 'Método não permitido.'}, status=405)
     from .services import vender_veiculo
     try:
         pagamentos = request.POST.getlist('pagamentos[]') or []
         veiculos_entrada = request.POST.getlist('veiculos_entrada[]') or []
+        v_troca_id = int(veiculos_entrada[0]) if veiculos_entrada and veiculos_entrada[0] else None
+        v_troca_val = 0
+        if v_troca_id:
+            vt = Veiculo.objects.filter(pk=v_troca_id).first()
+            v_troca_val = vt.preco_venda if vt else 0
         resultado = vender_veiculo(
             veiculo_id=pk,
             cliente_id=request.POST.get('cliente_id'),
@@ -419,32 +624,38 @@ def veiculo_vender_api(request, pk):
                  'valor': p.split(':')[1]}
                 for p in pagamentos if ':' in p
             ],
-            veiculos_entrada=[int(v) for v in veiculos_entrada if v],
+            veiculo_troca_id=v_troca_id,
+            valor_troca=v_troca_val,
             vendedor_id=request.POST.get('vendedor_id') or None,
             local=request.POST.get('local') or None,
             usuario=request.user,
         )
-        return JsonResponse({'sucesso': True, 'nfe': resultado['nfe']})
+        return JsonResponse({'sucesso': True, 'nfe': resultado['nfe'], 'venda': resultado['venda'].pk})
     except Exception as e:
         return JsonResponse({'erro': str(e)}, status=400)
 
 
 @login_required
 def veiculo_emitir_compra(request, pk):
-    """Emite a NF-e de compra (entrada) do veículo."""
+    """Emite a NF-e de compra (entrada) do veículo usando o Dono do Recibo."""
     if request.method != 'POST':
         return redirect('veiculos:veiculo_list')
     from .services import emitir_nota_compra
     try:
+        transmitir = request.POST.get('transmitir') in ('1', 'true', 'on')
         resultado = emitir_nota_compra(
             veiculo_id=pk,
             fornecedor_id=request.POST.get('fornecedor_id') or None,
+            valor_compra=request.POST.get('valor_compra') or None,
+            transmitir=transmitir,
             usuario=request.user,
         )
-        messages.success(request, f'Nota de compra emitida (NF-e #{resultado["nfe"]}).')
-        return JsonResponse({'sucesso': True, 'nfe': resultado['nfe']})
+        messages.success(request, f'NF-e de Compra (Entrada) gerada com sucesso!')
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'sucesso': True, 'nfe': resultado['nfe']})
+        return redirect('fiscal:nfe_detail', pk=resultado['nfe'])
     except Exception as e:
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'erro': str(e)}, status=400)
         messages.error(request, str(e))
-        return redirect('veiculos:veiculo_list')
+        return redirect(request.POST.get('next') or 'veiculos:veiculo_list')

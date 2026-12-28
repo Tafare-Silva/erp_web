@@ -11,6 +11,13 @@ urlpatterns = [
     path('veiculos/<int:pk>/editar/', views.veiculo_update, name='veiculo_update'),
     path('veiculos/<int:pk>/excluir/', views.veiculo_delete, name='veiculo_delete'),
 
+    path('vendas/', views.venda_list, name='venda_list'),
+    path('vendas/nova/', views.venda_create, name='venda_create'),
+    path('vendas/nova/<int:veiculo_pk>/', views.venda_create, name='venda_create_veiculo'),
+    path('vendas/<int:pk>/', views.venda_detail, name='venda_detail'),
+    path('vendas/<int:pk>/imprimir/', views.venda_print, name='venda_print'),
+    path('vendas/<int:pk>/cancelar/', views.venda_cancelar, name='venda_cancelar'),
+
     path('marcas/', views.marca_list, name='marca_list'),
     path('marcas/importar/', views.marca_importar, name='marca_importar'),
     path('marcas/nova/', views.marca_create, name='marca_create'),

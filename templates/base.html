@@ -361,13 +361,16 @@
                     </button>
                     <div x-show="open && sidebarOpen" x-transition.opacity class="mt-0.5 space-y-0.5 border-l border-sidebar-border ml-[22px] pl-2">
                         <a href="{% url 'veiculos:dashboard' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
-                            <i class="fas fa-gauge w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Dashboard</span>
+                            <i class="fas fa-gauge w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Painel Veículos</span>
                         </a>
                         <a href="{% url 'veiculos:veiculo_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
-                            <i class="fas fa-list w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Veículos</span>
+                            <i class="fas fa-car w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Estoque / Pátio</span>
                         </a>
-                        <a href="{% url 'veiculos:veiculo_create' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
-                            <i class="fas fa-plus w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Novo Veículo</span>
+                        <a href="{% url 'veiculos:venda_create' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                            <i class="fas fa-handshake w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Nova Venda</span>
+                        </a>
+                        <a href="{% url 'veiculos:venda_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
+                            <i class="fas fa-file-invoice-dollar w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Vendas Realizadas</span>
                         </a>
                         <a href="{% url 'veiculos:marca_list' %}" class="flex items-center px-3 py-1.5 rounded-md text-xs text-slate-300 hover:bg-sidebar-hover hover:text-white transition-smooth">
                             <i class="fas fa-tag w-4 text-center flex-shrink-0 mr-2"></i><span class="whitespace-nowrap">Marcas</span>

@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% block title %}Venda {{ venda.numero }}{% endblock %}
+{% block page_title %}Venda de Veículo {{ venda.numero }}{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Barra de Ações -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center gap-3">
+            <a href="{% url 'veiculos:venda_list' %}" class="w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50">
+                <i class="fas fa-arrow-left"></i>
+            </a>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-xl font-bold text-slate-900">Venda {{ venda.numero }}</h1>
+                    {% if venda.status == 'CONCLUIDA' %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Concluída</span>
+                    {% else %}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">Cancelada</span>
+                    {% endif %}
+                </div>
+                <p class="text-xs text-slate-500">Data: {{ venda.data_venda|date:"d/m/Y" }}{% if venda.vendedor %} · Vendedor: {{ venda.vendedor.nome }}{% endif %}</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'veiculos:venda_print' venda.pk %}" target="_blank"
+               class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold">
+                <i class="fas fa-print mr-1"></i> Imprimir Contrato / Recibo (A4)
+            </a>
+            {% if venda.nfe_venda %}
+            <a href="{% url 'fiscal:nfe_detail' venda.nfe_venda.pk %}"
+               class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+                <i class="fas fa-file-invoice mr-1"></i> NF-e Venda #{{ venda.nfe_venda.numero }} ({{ venda.nfe_venda.get_status_display }})
+            </a>
+            {% endif %}
+            {% if venda.status == 'CONCLUIDA' %}
+            <form method="post" action="{% url 'veiculos:venda_cancelar' venda.pk %}"
+                  onsubmit="return confirm('Deseja cancelar esta venda e devolver o veículo para o estoque?');">
+                {% csrf_token %}
+                <button type="submit" class="px-3.5 py-2 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-sm font-semibold">
+                    <i class="fas fa-ban mr-1"></i> Cancelar Venda
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Resumo Financeiro da Operação -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs uppercase font-semibold text-slate-500">Valor da Venda</div>
+            <div class="text-2xl font-extrabold text-emerald-700 mt-1">R$ {{ venda.valor_venda|floatformat:2 }}</div>
+            {% if venda.desconto > 0 %}
+            <div class="text-xs text-slate-400">Desconto: R$ {{ venda.desconto|floatformat:2 }}</div>
+            {% endif %}
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs uppercase font-semibold text-slate-500">Custo Total do Veículo</div>
+            <div class="text-2xl font-extrabold text-slate-800 mt-1">R$ {{ venda.veiculo.custo_total|floatformat:2 }}</div>
+            <div class="text-xs text-slate-400">Compra + Despesas</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs uppercase font-semibold text-slate-500">Lucro da Operação</div>
+            <div class="text-2xl font-extrabold {% if venda.lucro_operacao >= 0 %}text-blue-700{% else %}text-rose-600{% endif %} mt-1">
+                R$ {{ venda.lucro_operacao|floatformat:2 }}
+            </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs uppercase font-semibold text-slate-500">Recebido na Troca</div>
+            <div class="text-2xl font-extrabold text-indigo-700 mt-1">R$ {{ venda.valor_troca|floatformat:2 }}</div>
+            <div class="text-xs text-slate-400">Pagamentos: R$ {{ venda.total_pagamentos|floatformat:2 }}</div>
+        </div>
+    </div>
+
+    <!-- Veículo Vendido + Cliente -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h2 class="text-sm font-bold uppercase text-slate-700">Veículo Vendido</h2>
+                {% if venda.veiculo.nfe_compra %}
+                    <a href="{% url 'fiscal:nfe_detail' venda.veiculo.nfe_compra.pk %}" class="text-xs font-semibold text-indigo-600 hover:underline">
+                        NF-e Compra #{{ venda.veiculo.nfe_compra.numero }}
+                    </a>
+                {% else %}
+                    <form method="post" action="{% url 'veiculos:veiculo_emitir_compra' venda.veiculo.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'veiculos:venda_detail' venda.pk %}">
+                        <button type="submit" class="text-xs font-semibold text-indigo-600 hover:underline">
+                            <i class="fas fa-file-import mr-1"></i> Emitir NF-e Compra (Recibo)
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+            <div class="text-base font-bold text-slate-900">{{ venda.veiculo.marca.nome }} {{ venda.veiculo.modelo.nome }} ({{ venda.veiculo.ano_fabricacao }}/{{ venda.veiculo.ano_modelo }})</div>
+            <div class="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                <div><strong>Placa:</strong> <span class="font-mono">{{ venda.veiculo.placa|default:"S/PLACA" }}</span></div>
+                <div><strong>Renavam:</strong> <span class="font-mono">{{ venda.veiculo.renavam|default:"—" }}</span></div>
+                <div class="col-span-2"><strong>Chassi:</strong> <span class="font-mono">{{ venda.veiculo.chassi }}</span></div>
+                <div><strong>Cor:</strong> {{ venda.veiculo.cor|default:"—" }}</div>
+                <div><strong>KM:</strong> {{ venda.veiculo.kilometragem }}</div>
+                <div class="col-span-2"><strong>Dono no Recibo:</strong> {{ venda.veiculo.dono_recibo.nome|default:"Não informado" }}</div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
+            <h2 class="text-sm font-bold uppercase text-slate-700 border-b border-slate-100 pb-2">Cliente Comprador</h2>
+            <div class="text-base font-bold text-slate-900">{{ venda.cliente.nome }}</div>
+            <div class="text-xs text-slate-600 space-y-1">
+                <div><strong>CPF/CNPJ:</strong> <span class="font-mono">{{ venda.cliente.cpf_cnpj|default:"—" }}</span></div>
+                <div><strong>RG/IE:</strong> {{ venda.cliente.rg_ie|default:"—" }}</div>
+                <div><strong>Telefone:</strong> {{ venda.cliente.celular_principal|default:venda.cliente.telefone_fixo|default:"—" }}</div>
+                <div><strong>E-mail:</strong> {{ venda.cliente.email|default:"—" }}</div>
+            </div>
+            {% if venda.observacoes %}
+            <div class="pt-2 border-t border-slate-100 text-xs text-slate-600">
+                <strong>Observações:</strong> {{ venda.observacoes }}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Veículo Recebido na Troca (se houver) -->
+    {% if venda.veiculo_troca %}
+    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <div class="text-xs font-bold uppercase text-indigo-700">Veículo Recebido como Entrada (Troca)</div>
+            <div class="text-base font-bold text-slate-900">
+                {{ venda.veiculo_troca.marca.nome }} {{ venda.veiculo_troca.modelo.nome }}
+                ({{ venda.veiculo_troca.ano_fabricacao }}/{{ venda.veiculo_troca.ano_modelo }})
+                · Placa <span class="font-mono">{{ venda.veiculo_troca.placa|default:"S/PLACA" }}</span>
+            </div>
+            <div class="text-xs text-slate-600">
+                Avaliação: <strong>R$ {{ venda.valor_troca|floatformat:2 }}</strong> · Status atual: <strong>{{ venda.veiculo_troca.get_status_display }}</strong>
+            </div>
+        </div>
+        <div>
+            {% if venda.veiculo_troca.nfe_compra %}
+                <a href="{% url 'fiscal:nfe_detail' venda.veiculo_troca.nfe_compra.pk %}"
+                   class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold">
+                    <i class="fas fa-file-invoice mr-1"></i> Ver NF-e de Compra #{{ venda.veiculo_troca.nfe_compra.numero }}
+                </a>
+            {% else %}
+                <form method="post" action="{% url 'veiculos:veiculo_emitir_compra' venda.veiculo_troca.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'veiculos:venda_detail' venda.pk %}">
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm">
+                        <i class="fas fa-file-import mr-1"></i> Emitir NF-e de Compra (Entrada) deste Veículo
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Pagamentos e Títulos Financeiros -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h2 class="text-sm font-bold uppercase text-slate-700 border-b border-slate-100 pb-2 mb-3">Composição dos Pagamentos</h2>
+            <div class="divide-y divide-slate-100 text-sm">
+                {% for pg in venda.pagamentos.all %}
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="font-semibold text-slate-800">{{ pg.tipo_pagamento.tipo_pagamento }} ({{ pg.parcelas }}x)</div>
+                        <div class="text-xs text-slate-500">
+                            {% if pg.primeiro_vencimento %}1º venc: {{ pg.primeiro_vencimento|date:"d/m/Y" }}{% endif %}
+                            {% if pg.observacao %} · {{ pg.observacao }}{% endif %}
+                        </div>
+                    </div>
+                    <div class="font-mono font-bold text-slate-900">R$ {{ pg.valor|floatformat:2 }}</div>
+                </div>
+                {% empty %}
+                <p class="text-xs text-slate-400 py-4">Nenhum pagamento em dinheiro/título (100% troca).</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <h2 class="text-sm font-bold uppercase text-slate-700 border-b border-slate-100 pb-2 mb-3">Títulos Gerados no Contas a Receber</h2>
+            <div class="divide-y divide-slate-100 text-sm">
+                {% for t in titulos %}
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                        <div class="font-semibold text-slate-800">{{ t.numero_documento }}</div>
+                        <div class="text-xs text-slate-500">Vencimento: {{ t.data_vencimento|date:"d/m/Y" }} · {{ t.situacao }}</div>
+                    </div>
+                    <div class="font-mono font-bold text-emerald-700">R$ {{ t.valor_documento|floatformat:2 }}</div>
+                </div>
+                {% empty %}
+                <p class="text-xs text-slate-400 py-4">Nenhum título financeiro gerado.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

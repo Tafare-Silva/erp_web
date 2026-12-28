@@ -1,71 +1,104 @@
 {% extends 'base.html' %}
-{% block title %}Dashboard de Veículos{% endblock %}
-{% block page_title %}🚗 Dashboard de Veículos{% endblock %}
+{% block title %}Painel de Veículos{% endblock %}
+{% block page_title %}Painel de Veículos{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 py-6">
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-            <p class="text-sm text-gray-500">Total de Veículos</p>
-            <p class="text-2xl font-bold text-gray-800">{{ total }}</p>
+<div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Cabeçalho e Ações Rápidas -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                <i class="fas fa-car text-blue-600"></i> Gestão de Veículos
+            </h1>
+            <p class="text-sm text-slate-500">Controle de pátio, compras (recibo/NF-e entrada), vendas com troca e faturamento</p>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-            <p class="text-sm text-gray-500">Em Estoque</p>
-            <p class="text-2xl font-bold text-green-600">{{ status_resumo.EM_ESTOQUE|default:"0" }}</p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-            <p class="text-sm text-gray-500">Reservados</p>
-            <p class="text-2xl font-bold text-yellow-600">{{ status_resumo.RESERVADO|default:"0" }}</p>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
-            <p class="text-sm text-gray-500">Vendidos</p>
-            <p class="text-2xl font-bold text-blue-600">{{ status_resumo.VENDIDO|default:"0" }}</p>
+        <div class="flex flex-wrap gap-2">
+            <a href="{% url 'veiculos:veiculo_create' %}" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold">
+                <i class="fas fa-plus mr-1 text-blue-600"></i> Cadastrar Veículo
+            </a>
+            <a href="{% url 'veiculos:venda_create' %}" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">
+                <i class="fas fa-handshake mr-1"></i> Nova Venda de Veículo
+            </a>
         </div>
     </div>
 
-    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
-        <p class="text-sm text-gray-500">Valor em Estoque (preço de venda)</p>
-        <p class="text-3xl font-bold text-gray-800">R$ {{ valor_estoque }}</p>
+    <!-- KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold uppercase text-slate-500">Em Estoque (Pátio)</div>
+            <div class="text-3xl font-extrabold text-blue-700 mt-1">{{ status_resumo.EM_ESTOQUE|default:0 }}</div>
+            <div class="text-xs text-slate-400 mt-1">Reservados: {{ status_resumo.RESERVADO|default:0 }} · Avaliação: {{ status_resumo.EM_AVALIACAO|default:0 }}</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold uppercase text-slate-500">Valor do Pátio</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">R$ {{ valor_estoque|floatformat:2 }}</div>
+            <div class="text-xs text-slate-400 mt-1">Preço de venda dos disponíveis</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold uppercase text-slate-500">Vendas no Mês</div>
+            <div class="text-2xl font-extrabold text-emerald-700 mt-1">R$ {{ vendas_mes_total|floatformat:2 }}</div>
+            <div class="text-xs text-slate-400 mt-1">{{ vendas_mes_qtd }} veículo(s) vendido(s) este mês</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div class="text-xs font-semibold uppercase text-slate-500">Total Cadastrados</div>
+            <div class="text-3xl font-extrabold text-slate-800 mt-1">{{ total }}</div>
+            <div class="text-xs text-slate-400 mt-1">Vendidos histórico: {{ status_resumo.VENDIDO|default:0 }}</div>
+        </div>
     </div>
 
-    <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="p-5 border-b flex items-center justify-between">
-            <h2 class="text-lg font-bold text-gray-800">Últimos Veículos</h2>
-            <a href="{% url 'veiculos:veiculo_list' %}" class="text-sm text-blue-600 hover:text-blue-800">Ver todos →</a>
+    <!-- Duas colunas: Pátio recente e Vendas recentes -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Últimos Veículos no Pátio</h2>
+                <a href="{% url 'veiculos:veiculo_list' %}" class="text-xs font-semibold text-blue-600 hover:underline">Ver todos →</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for v in recentes %}
+                <div class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50">
+                    <div>
+                        <div class="font-semibold text-sm text-slate-900">{{ v.marca.nome }} {{ v.modelo.nome }} ({{ v.ano_fabricacao }}/{{ v.ano_modelo }})</div>
+                        <div class="text-xs text-slate-500">
+                            Placa: <span class="font-mono font-semibold">{{ v.placa|default:"S/PLACA" }}</span>
+                            · {{ v.get_status_display }}
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-bold text-sm text-slate-900">R$ {{ v.preco_venda|floatformat:2 }}</div>
+                        {% if v.status == 'EM_ESTOQUE' %}
+                        <a href="{% url 'veiculos:venda_create_veiculo' v.pk %}" class="text-xs font-semibold text-emerald-600 hover:underline">Vender →</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% empty %}
+                <div class="px-5 py-8 text-center text-sm text-slate-400">Nenhum veículo cadastrado ainda.</div>
+                {% endfor %}
+            </div>
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="text-left text-gray-500 border-b">
-                        <th class="px-5 py-3">Veículo</th>
-                        <th class="px-5 py-3">Placa</th>
-                        <th class="px-5 py-3">Ano</th>
-                        <th class="px-5 py-3">Status</th>
-                        <th class="px-5 py-3">Preço</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for v in recentes %}
-                    <tr class="border-b last:border-0 hover:bg-gray-50">
-                        <td class="px-5 py-3 font-medium text-gray-800">{{ v.marca }} {{ v.modelo.nome }}</td>
-                        <td class="px-5 py-3">{{ v.placa|default:"—" }}</td>
-                        <td class="px-5 py-3">{{ v.ano_modelo }}</td>
-                        <td class="px-5 py-3">
-                            <span class="px-2 py-1 rounded-full text-xs font-semibold
-                                {% if v.status == 'EM_ESTOQUE' %}bg-green-100 text-green-700
-                                {% elif v.status == 'RESERVADO' %}bg-yellow-100 text-yellow-700
-                                {% elif v.status == 'VENDIDO' %}bg-blue-100 text-blue-700
-                                {% else %}bg-gray-100 text-gray-700{% endif %}">
-                                {{ v.get_status_display }}
-                            </span>
-                        </td>
-                        <td class="px-5 py-3">R$ {{ v.preco_venda }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="5" class="px-5 py-6 text-center text-gray-400">Nenhum veículo cadastrado.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Últimas Vendas Realizadas</h2>
+                <a href="{% url 'veiculos:venda_list' %}" class="text-xs font-semibold text-blue-600 hover:underline">Ver todas →</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for vd in vendas_recentes %}
+                <a href="{% url 'veiculos:venda_detail' vd.pk %}" class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 block">
+                    <div>
+                        <div class="font-semibold text-sm text-slate-900">{{ vd.numero }} · {{ vd.veiculo.marca.nome }} {{ vd.veiculo.modelo.nome }}</div>
+                        <div class="text-xs text-slate-500">{{ vd.cliente.nome }} · {{ vd.data_venda|date:"d/m/Y" }}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-bold text-sm text-emerald-700">R$ {{ vd.valor_venda|floatformat:2 }}</div>
+                        <span class="text-[11px] {% if vd.status == 'CANCELADA' %}text-rose-600{% else %}text-slate-500{% endif %}">
+                            {{ vd.get_status_display }}
+                        </span>
+                    </div>
+                </a>
+                {% empty %}
+                <div class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma venda registrada ainda.</div>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>

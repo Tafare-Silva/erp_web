@@ -240,6 +240,8 @@ def montar_payload_spedy(nfe: NFe) -> dict:
     }
 
     if str(nfe.modelo) == '55':
+        tp_op = int(nfe.tipo_operacao if nfe.tipo_operacao is not None else 1)
+        payload['operationType'] = 'incoming' if tp_op in (0, 2) else 'outgoing'
         payload['purposeType'] = FINALIDADE_PARA_SPEDY.get(int(nfe.finalidade or 1), 'normal')
         chave_ref = _somente_digitos(getattr(nfe, 'chave_nfe_referenciada', '') or '')
         if len(chave_ref) == 44:

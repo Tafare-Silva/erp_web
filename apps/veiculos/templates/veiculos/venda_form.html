@@ -1,0 +1,458 @@
+{% extends 'base.html' %}
+{% block title %}Nova Venda de Veículo{% endblock %}
+{% block page_title %}Nova Venda de Veículo{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 py-6" x-data="vendaVeiculoApp()">
+    <form method="post" @submit="validarEnvio($event)" class="space-y-6">
+        {% csrf_token %}
+        <input type="hidden" name="cliente_id" :value="cliente ? cliente.id : ''">
+        <input type="hidden" name="pagamentos_json" :value="JSON.stringify(pagamentos)">
+        <input type="hidden" name="troca_novo_json" :value="JSON.stringify(trocaNovo)">
+        <input type="hidden" name="acao" :value="acao">
+
+        <!-- Cabeçalho -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fas fa-handshake text-emerald-600"></i> Nova Venda de Veículo
+                </h1>
+                <p class="text-xs text-slate-500">Combine múltiplas formas de pagamento, veículo na troca e gere a NF-e de venda automaticamente.</p>
+            </div>
+            <a href="{% url 'veiculos:veiculo_list' %}" class="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-50">
+                <i class="fas fa-arrow-left mr-1"></i> Voltar ao Pátio
+            </a>
+        </div>
+
+        <!-- 1. Veículo e Cliente -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-2">
+                1. Veículo e Cliente Comprador
+            </h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- Veículo -->
+                <div class="lg:col-span-6">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Veículo à Venda *</label>
+                    <select name="veiculo_id" x-model="veiculoId" @change="onTrocarVeiculo()"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">Selecione um veículo em estoque...</option>
+                        <template x-for="v in veiculos" :key="v.id">
+                            <option :value="String(v.id)" x-text="v.titulo + ' · ' + v.placa + ' — ' + formatMoney(v.preco_venda)"></option>
+                        </template>
+                    </select>
+
+                    <template x-if="veiculoAtual">
+                        <div class="mt-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap gap-x-4 gap-y-1 text-slate-600">
+                            <span><strong>Placa:</strong> <span class="font-mono" x-text="veiculoAtual.placa"></span></span>
+                            <span><strong>Custo:</strong> <span x-text="formatMoney(veiculoAtual.custo_total)"></span></span>
+                            <span x-show="veiculoAtual.fipe > 0"><strong>FIPE:</strong> <span x-text="formatMoney(veiculoAtual.fipe)"></span></span>
+                            <span x-show="veiculoAtual.dono_recibo"><strong>Recibo:</strong> <span x-text="veiculoAtual.dono_recibo"></span></span>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Cliente (com teclado ↑↓ Enter + Novo Cliente) -->
+                <div class="lg:col-span-6 relative">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-semibold text-slate-700">
+                            Cliente Comprador * <span class="text-slate-400 font-normal">(↑ ↓ Enter)</span>
+                        </label>
+                        <button type="button" @click="modalCliente = true" class="text-xs font-semibold text-blue-600 hover:underline">
+                            <i class="fas fa-user-plus"></i> + Novo Cliente
+                        </button>
+                    </div>
+
+                    <template x-if="!cliente">
+                        <div class="relative">
+                            <input type="text" x-model="buscaCliente" x-ref="inputCliente"
+                                   @focus="buscarClientes()" @input.debounce.250ms="buscarClientes()"
+                                   @keydown.arrow-down.prevent="moverCliente(1)" @keydown.arrow-up.prevent="moverCliente(-1)"
+                                   @keydown.enter.prevent="selecionarClienteAtivo()" @keydown.escape="resultadosCliente = []"
+                                   placeholder="Buscar cliente por nome ou CPF/CNPJ..."
+                                   class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <div x-show="resultadosCliente.length > 0" @click.outside="resultadosCliente = []"
+                                 class="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y">
+                                <template x-for="(c, idx) in resultadosCliente" :key="c.id">
+                                    <div @click="selecionarCliente(c)" @mouseenter="idxCliente = idx"
+                                         :class="idxCliente === idx ? 'bg-blue-50' : 'hover:bg-slate-50'"
+                                         class="px-3.5 py-2 cursor-pointer">
+                                        <div class="text-sm font-semibold text-slate-800" x-text="c.nome"></div>
+                                        <div class="text-xs text-slate-500">
+                                            <span x-text="c.cpf_cnpj"></span>
+                                            <span x-show="c.cidade_uf" x-text="' · ' + c.cidade_uf"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="cliente">
+                        <div class="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
+                            <div>
+                                <div class="text-sm font-bold text-emerald-900" x-text="cliente.nome"></div>
+                                <div class="text-xs text-emerald-700" x-text="cliente.cpf_cnpj + (cliente.cidade_uf ? ' · ' + cliente.cidade_uf : '')"></div>
+                            </div>
+                            <button type="button" @click="cliente = null" class="text-xs font-semibold text-rose-600 hover:underline">Alterar</button>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Valores e Data -->
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Valor Negociado (R$) *</label>
+                    <input type="number" name="valor_venda" step="0.01" min="0" x-model.number="valorVenda"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold text-slate-900">
+                </div>
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Desconto (R$)</label>
+                    <input type="number" name="desconto" step="0.01" min="0" x-model.number="desconto"
+                           class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div class="lg:col-span-3">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Data da Venda</label>
+                    <input type="date" name="data_venda" value="{{ hoje }}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div class="lg:col-span-4">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Vendedor</label>
+                    <select name="vendedor_id" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">Opcional...</option>
+                        {% for vend in vendedores %}
+                        <option value="{{ vend.pk }}">{{ vend.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Veículo como Entrada (Troca) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">
+                    2. Veículo como Entrada / Troca (Opcional)
+                </h2>
+                <div class="flex gap-2 text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer px-3 py-1 rounded-full border"
+                           :class="trocaModo === 'nenhum' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700'">
+                        <input type="radio" name="troca_modo" value="nenhum" x-model="trocaModo" class="hidden"> Sem troca
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer px-3 py-1 rounded-full border"
+                           :class="trocaModo === 'novo' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700'">
+                        <input type="radio" name="troca_modo" value="novo" x-model="trocaModo" class="hidden"> + Cadastrar carro da troca
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer px-3 py-1 rounded-full border"
+                           :class="trocaModo === 'existente' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700'">
+                        <input type="radio" name="troca_modo" value="existente" x-model="trocaModo" class="hidden"> Selecionar já cadastrado
+                    </label>
+                </div>
+            </div>
+
+            <div x-show="trocaModo === 'existente'" x-transition class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Veículo em Avaliação / Estoque</label>
+                    <select name="veiculo_troca_id" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <option value="">Selecione...</option>
+                        {% for vt in veiculos_troca %}
+                        <option value="{{ vt.pk }}">{{ vt.marca.nome }} {{ vt.modelo.nome }} ({{ vt.placa|default:"S/PLACA" }}) — {{ vt.ano_fabricacao }}/{{ vt.ano_modelo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Valor de Avaliação na Troca (R$)</label>
+                    <input type="number" name="valor_troca" step="0.01" min="0" x-model.number="valorTroca"
+                           class="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm font-bold">
+                </div>
+            </div>
+
+            <div x-show="trocaModo === 'novo'" x-transition class="bg-indigo-50/50 border border-indigo-200 rounded-xl p-4 space-y-3">
+                <p class="text-xs text-indigo-800">
+                    O veículo recebido na troca entrará automaticamente no <strong>Estoque (Em Estoque)</strong> com o cliente como <strong>Dono do Recibo</strong>, pronto para emitir a NF-e de Compra!
+                </p>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Valor Avaliação Troca (R$) *</label>
+                        <input type="number" name="valor_troca" step="0.01" min="0" x-model.number="valorTroca"
+                               class="w-full border border-indigo-300 rounded-lg px-3 py-2 text-sm font-bold bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Placa</label>
+                        <input type="text" x-model="trocaNovo.placa" placeholder="ABC1D23" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm uppercase bg-white">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Chassi (17 caracteres) *</label>
+                        <input type="text" x-model="trocaNovo.chassi" maxlength="17" placeholder="17 caracteres alfanuméricos" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono uppercase bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Marca *</label>
+                        <input type="text" x-model="trocaNovo.marca_nome" placeholder="Ex: Fiat, VW, Honda" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Modelo *</label>
+                        <input type="text" x-model="trocaNovo.modelo_nome" placeholder="Ex: Civic LXR 2.0" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Ano Fab / Mod</label>
+                        <div class="flex gap-1">
+                            <input type="number" x-model.number="trocaNovo.ano_fabricacao" placeholder="2020" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                            <input type="number" x-model.number="trocaNovo.ano_modelo" placeholder="2021" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Renavam / Cor</label>
+                        <div class="flex gap-1">
+                            <input type="text" x-model="trocaNovo.renavam" placeholder="Renavam" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                            <input type="text" x-model="trocaNovo.cor" placeholder="Cor" class="w-1/2 border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Formas de Pagamento (Múltiplas) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-slate-700">
+                        3. Composição de Pagamentos (pode adicionar vários)
+                    </h2>
+                    <p class="text-xs text-slate-500">Ex.: PIX de entrada + Financiamento Bancário + Cartão/Promissória</p>
+                </div>
+                <button type="button" @click="adicionarPagamento()"
+                        class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                    <i class="fas fa-plus mr-1"></i> Adicionar Forma de Pagamento
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <template x-for="(pg, idx) in pagamentos" :key="idx">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="md:col-span-3">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Forma de Pagamento</label>
+                            <select x-model="pg.tipo_pagamento_id" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-sm bg-white">
+                                <template x-for="tp in tiposPagamento" :key="tp.id">
+                                    <option :value="tp.id" x-text="tp.nome"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Valor (R$)</label>
+                            <input type="number" step="0.01" min="0" x-model.number="pg.valor"
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-sm font-bold bg-white">
+                        </div>
+                        <div class="md:col-span-1">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Parc.</label>
+                            <input type="number" min="1" max="120" x-model.number="pg.parcelas"
+                                   class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">1º Vencimento</label>
+                            <input type="date" x-model="pg.primeiro_vencimento"
+                                   class="w-full border border-slate-300 rounded-lg px-2 py-2 text-sm bg-white">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Detalhes (Banco, Cheque...)</label>
+                            <input type="text" x-model="pg.observacao" placeholder="Ex: Banco BV, PIX..."
+                                   class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-sm bg-white">
+                        </div>
+                        <div class="md:col-span-1 text-right">
+                            <button type="button" @click="pagamentos.splice(idx, 1)" class="px-2.5 py-2 text-rose-600 hover:bg-rose-100 rounded-lg">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Observações / Condições do Contrato</label>
+                <textarea name="observacoes" rows="2" placeholder="Garantia de motor e câmbio, entrega de documentos, etc..."
+                          class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+            </div>
+        </div>
+
+        <!-- Rodapé Resumo Financeiro + Ações -->
+        <div class="bg-slate-900 text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+            <div class="flex flex-wrap gap-6">
+                <div>
+                    <div class="text-[11px] uppercase text-slate-400">Valor da Venda</div>
+                    <div class="text-xl font-extrabold" x-text="formatMoney(valorVenda)"></div>
+                </div>
+                <div>
+                    <div class="text-[11px] uppercase text-slate-400">Troca + Pagamentos</div>
+                    <div class="text-xl font-extrabold text-emerald-400" x-text="formatMoney(totalComposto)"></div>
+                </div>
+                <div>
+                    <div class="text-[11px] uppercase text-slate-400">Saldo Restante</div>
+                    <div class="text-xl font-extrabold" :class="saldoRestante > 0.01 ? 'text-amber-400' : 'text-emerald-300'"
+                         x-text="formatMoney(Math.max(0, saldoRestante))"></div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-300 mr-2">
+                    <input type="checkbox" name="gerar_nfe" checked class="rounded text-emerald-500">
+                    Gerar NF-e de Venda
+                </label>
+                <button type="submit" @click="acao = 'salvar'"
+                        class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-sm font-semibold">
+                    <i class="fas fa-check mr-1"></i> Finalizar Venda
+                </button>
+                <button type="submit" @click="acao = 'transmitir'"
+                        class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-sm font-bold shadow">
+                    <i class="fas fa-paper-plane mr-1"></i> Finalizar e Transmitir NF-e
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <!-- Modal Rápido: Novo Cliente -->
+    <div x-show="modalCliente" x-cloak class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <div class="flex items-center justify-between border-b pb-2">
+                <h4 class="font-bold text-slate-900">Cadastro Rápido de Cliente</h4>
+                <button type="button" @click="modalCliente = false" class="text-slate-400 hover:text-slate-700"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nome / Razão Social *</label>
+                    <input type="text" x-model="novoCli.nome" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">CPF / CNPJ</label>
+                    <input type="text" x-model="novoCli.cpf_cnpj" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Celular / WhatsApp</label>
+                    <input type="text" x-model="novoCli.telefone" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" @click="modalCliente = false" class="px-4 py-2 rounded-lg border text-sm">Cancelar</button>
+                <button type="button" @click="salvarNovoCliente()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">Salvar Cliente</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function vendaVeiculoApp() {
+    const veiculos = {{ veiculos_json|safe }};
+    const tipos = {{ tipos_json|safe }};
+    const veiculoInitId = "{% if veiculo_sel %}{{ veiculo_sel.pk }}{% endif %}";
+    const initV = veiculos.find(v => String(v.id) === veiculoInitId) || null;
+    const hoje = "{{ hoje }}";
+
+    return {
+        veiculos,
+        tiposPagamento: tipos,
+        veiculoId: veiculoInitId,
+        valorVenda: initV ? initV.preco_venda : 0,
+        desconto: 0,
+        acao: 'salvar',
+
+        cliente: null,
+        buscaCliente: '',
+        resultadosCliente: [],
+        idxCliente: 0,
+        modalCliente: false,
+        novoCli: { nome: '', cpf_cnpj: '', telefone: '' },
+
+        trocaModo: 'nenhum',
+        valorTroca: 0,
+        trocaNovo: { placa: '', chassi: '', renavam: '', marca_nome: '', modelo_nome: '', ano_fabricacao: 2020, ano_modelo: 2020, cor: '' },
+
+        pagamentos: tipos.length ? [{
+            tipo_pagamento_id: tipos[0].id,
+            valor: initV ? initV.preco_venda : 0,
+            parcelas: 1,
+            primeiro_vencimento: hoje,
+            observacao: '',
+        }] : [],
+
+        get veiculoAtual() {
+            return this.veiculos.find(v => String(v.id) === String(this.veiculoId)) || null;
+        },
+        get totalPagamentos() {
+            return this.pagamentos.reduce((s, p) => s + (Number(p.valor) || 0), 0);
+        },
+        get totalComposto() {
+            const troca = this.trocaModo === 'nenhum' ? 0 : (Number(this.valorTroca) || 0);
+            return this.totalPagamentos + troca;
+        },
+        get saldoRestante() {
+            return (Number(this.valorVenda) || 0) - this.totalComposto;
+        },
+
+        formatMoney(val) {
+            return 'R$ ' + (Number(val) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+
+        onTrocarVeiculo() {
+            if (this.veiculoAtual) {
+                this.valorVenda = this.veiculoAtual.preco_venda;
+                if (this.pagamentos.length === 1) {
+                    this.pagamentos[0].valor = this.veiculoAtual.preco_venda;
+                }
+            }
+        },
+
+        adicionarPagamento() {
+            const restante = Math.max(0, Number(this.saldoRestante.toFixed(2)));
+            this.pagamentos.push({
+                tipo_pagamento_id: this.tiposPagamento.length ? this.tiposPagamento[0].id : '',
+                valor: restante,
+                parcelas: 1,
+                primeiro_vencimento: hoje,
+                observacao: '',
+            });
+        },
+
+        async buscarClientes() {
+            const r = await fetch(`{% url 'veiculos:api_pessoas' %}?tipo=cliente&q=${encodeURIComponent(this.buscaCliente)}`);
+            this.resultadosCliente = await r.json();
+            this.idxCliente = 0;
+        },
+        moverCliente(d) {
+            if (!this.resultadosCliente.length) return;
+            this.idxCliente = (this.idxCliente + d + this.resultadosCliente.length) % this.resultadosCliente.length;
+        },
+        selecionarClienteAtivo() {
+            if (this.resultadosCliente.length) {
+                this.selecionarCliente(this.resultadosCliente[this.idxCliente] || this.resultadosCliente[0]);
+            }
+        },
+        selecionarCliente(c) {
+            this.cliente = c;
+            this.buscaCliente = '';
+            this.resultadosCliente = [];
+        },
+
+        async salvarNovoCliente() {
+            if (!this.novoCli.nome.trim()) { alert('Informe o nome do cliente.'); return; }
+            const r = await fetch("{% url 'servicos:api_cliente_criar' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value,
+                },
+                body: JSON.stringify(this.novoCli),
+            });
+            const d = await r.json();
+            if (!r.ok || d.erro) { alert(d.erro || 'Erro ao cadastrar cliente.'); return; }
+            this.selecionarCliente({ id: d.id, nome: d.nome, cpf_cnpj: d.cpf_cnpj || '---', cidade_uf: '' });
+            this.modalCliente = false;
+        },
+
+        validarEnvio(e) {
+            if (!this.veiculoId) { e.preventDefault(); alert('Selecione o veículo.'); return; }
+            if (!this.cliente) { e.preventDefault(); alert('Selecione o cliente comprador.'); return; }
+            if (this.saldoRestante > 0.01) {
+                e.preventDefault();
+                alert('A soma dos pagamentos + troca ainda não cobre o valor negociado da venda.');
+                return;
+            }
+        }
+    };
+}
+</script>
+{% endblock %}
