@@ -53,6 +53,15 @@
                     <div><label class="block text-sm font-medium text-gray-700 mb-2">Tipos de Títulos</label>{{ form.tipos_titulos_permitidos }}</div>
                     <div><label class="block text-sm font-medium text-gray-700 mb-2">Parcelamento</label>{{ form.tipos_parcelamentos_permitidos }}</div>
                     <div><label class="block text-sm font-medium text-gray-700 mb-2">Controle Cheque</label>{{ form.controle_cheque }}</div>
+                    <div class="md:col-span-2 pt-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                            {{ form.favorito_pdv }}
+                            <span class="text-sm font-semibold text-amber-900">
+                                <i class="fas fa-star text-amber-500 mr-1"></i> Exibir nos Favoritos do PDV Rápido
+                            </span>
+                        </label>
+                        <p class="text-xs text-gray-500 mt-1">Se desmarcado, continua disponível no PDV através do campo de busca "Outras formas de pagamento".</p>
+                    </div>
                 </div>
             </div>
             

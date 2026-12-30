@@ -265,6 +265,7 @@ class Command(BaseCommand):
             FROM cadastros.tipo_pagamento WHERE nome IS NOT NULL
         """)
         mapa = {}
+        favoritos_padrao = {'DINHEIRO', 'PIX', 'CARTÃO DE CRÉDITO', 'CARTÃO DE DÉBITO', 'CREDIARIO', 'CREDIÁRIO'}
         for nome, forma_nfe, prazo, qtd_parc, taxa in cur.fetchall():
             n = str(nome).strip()[:100]
             obj, _ = TipoPagamento.objects.get_or_create(
@@ -275,6 +276,7 @@ class Command(BaseCommand):
                     'prazo_padrao': prazo or 0,
                     'qtd_parcelas_padrao': qtd_parc or 1,
                     'taxa_administracao': _dec(taxa),
+                    'favorito_pdv': n.upper() in favoritos_padrao,
                     'ativo': True,
                 },
             )

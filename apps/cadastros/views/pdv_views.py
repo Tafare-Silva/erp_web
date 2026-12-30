@@ -113,15 +113,17 @@ def pdv_index(request):
 
     vendedores = list(Pessoa.objects.filter(
         Q(vendedor=True) | Q(funcionario=True, detalhes_funcionario__e_vendedor=True)
-    ).distinct()[:50].values('chave', 'nome'))
+    ).distinct().order_by('nome')[:200].values('chave', 'nome'))
     
-    tipos_pagamento = TipoPagamento.objects.filter(ativo=True)
+    tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('-favorito_pdv', 'tipo_pagamento')
     
     tipos_pagamento_com_icone = []
     icon_map = {
         'DINHEIRO': 'fas fa-money-bill-wave text-green-600',
         'DÉBITO': 'fas fa-credit-card text-blue-600',
+        'DEBITO': 'fas fa-credit-card text-blue-600',
         'CRÉDITO': 'fas fa-credit-card text-purple-600',
+        'CREDITO': 'fas fa-credit-card text-purple-600',
         'PIX': 'fas fa-qrcode text-teal-600',
         'BOLETO': 'fas fa-barcode text-orange-600',
         'CREDIARIO': 'fas fa-handshake text-yellow-600',
@@ -143,6 +145,7 @@ def pdv_index(request):
             'icone': icone,
             'prazo': tp.situacoes_permitidas == 'AP' or 'CREDI' in nome_upper,
             'dinheiro': _is_pagamento_dinheiro(tp),
+            'favorito': bool(tp.favorito_pdv),
         })
     
     return render(request, 'cadastros/pdv/index.html', {
@@ -554,28 +557,38 @@ def api_buscar_pessoas(request):
         return JsonResponse({'results': []})
     
     from apps.cadastros.models import Pessoa
-    from django.db.models import Q
-    
-    # Busca por nome ou CPF/CNPJ
-    pessoas = Pessoa.objects.filter(
-        Q(nome__icontains=termo) | 
-        Q(cpf_cnpj__icontains=termo)
-    )[:10]
-    
+    from django.db.models import Case, IntegerField, Q, When
+
+    # Busca multi-palavra no nome (todas as palavras) ou CPF/CNPJ, priorizando quem começa com o termo
+    palavras = [p for p in termo.split() if p]
+    q_nome = Q()
+    for palavra in palavras:
+        q_nome &= Q(nome__icontains=palavra)
+    digits = ''.join(ch for ch in termo if ch.isdigit())
+    q_doc = Q(cpf_cnpj__icontains=digits) if digits else Q(cpf_cnpj__icontains=termo)
+
+    pessoas = (
+        Pessoa.objects.filter(inativo=False)
+        .filter(q_nome | q_doc)
+        .annotate(
+            relevancia=Case(
+                When(nome__istartswith=termo, then=0),
+                default=1,
+                output_field=IntegerField(),
+            )
+        )
+        .prefetch_related('enderecos__cidade__estado')
+        .order_by('relevancia', 'nome')[:20]
+    )
+
     results = []
     for p in pessoas:
-        # Telefone está na própria Pessoa
-        telefone = p.telefone_fixo or p.celular_principal or ''
-        
-        # Cidade do endereço principal (se existir)
+        telefone = p.celular_principal or p.telefone_fixo or ''
         cidade = ''
-        try:
-            end_principal = p.endereco_principal_rel
-            if end_principal and end_principal.cidade:
-                cidade = f"{end_principal.cidade.nome}/{end_principal.cidade.uf}"
-        except:
-            pass
-        
+        end_principal = p.enderecos.first()
+        if end_principal and end_principal.cidade_id and end_principal.cidade.estado_id:
+            cidade = f"{end_principal.cidade.nome}/{end_principal.cidade.estado.uf}"
+
         results.append({
             'chave': p.chave,
             'nome': p.nome,

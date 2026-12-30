@@ -156,7 +156,12 @@ class TipoPagamento(models.Model):
         verbose_name='Conta Bancária Padrão'
     )
     
-    # Status
+    # Status / PDV
+    favorito_pdv = models.BooleanField(
+        default=True,
+        verbose_name='Favorito no PDV Rápido',
+        help_text='Exibe esta forma de pagamento diretamente nos botões rápidos do PDV'
+    )
     ativo = models.BooleanField(
         default=True,
         verbose_name='Ativo'

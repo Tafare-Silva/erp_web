@@ -44,7 +44,14 @@
                                 <i class="fas {{ tipo.get_icone }} text-green-600"></i>
                             </div>
                             <div class="ml-4">
-                                <div class="text-sm font-medium text-gray-900">{{ tipo.nome|default:tipo.tipo_pagamento }}</div>
+                                <div class="text-sm font-medium text-gray-900 flex items-center gap-2">
+                                    <span>{{ tipo.nome|default:tipo.tipo_pagamento }}</span>
+                                    {% if tipo.favorito_pdv %}
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+                                        <i class="fas fa-star text-[10px]"></i> Favorito PDV
+                                    </span>
+                                    {% endif %}
+                                </div>
                                 <div class="text-sm text-gray-500">{{ tipo.tipo_pagamento }}</div>
                             </div>
                         </div>

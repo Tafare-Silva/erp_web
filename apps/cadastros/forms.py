@@ -363,7 +363,7 @@ class TipoPagamentoForm(forms.ModelForm):
         fields = [
             'tipo_pagamento', 'nome', 'prazo_padrao', 'qtd_parcelas_padrao',
             'situacoes_permitidas', 'tipos_titulos_permitidos', 'tipos_parcelamentos_permitidos',
-            'chamar_tef', 'exigir_conta_bancaria', 'entrar_caixa_usuario',
+            'chamar_tef', 'exigir_conta_bancaria', 'entrar_caixa_usuario', 'favorito_pdv',
             'controle_cheque', 'modalidade', 'taxa_administracao',
             'centavos_por_ultimo_nas_parcelas',
         ]
@@ -378,6 +378,7 @@ class TipoPagamentoForm(forms.ModelForm):
             'chamar_tef': forms.CheckboxInput(attrs={'class': 'form-checkbox'}),
             'exigir_conta_bancaria': forms.CheckboxInput(attrs={'class': 'form-checkbox'}),
             'entrar_caixa_usuario': forms.CheckboxInput(attrs={'class': 'form-checkbox'}),
+            'favorito_pdv': forms.CheckboxInput(attrs={'class': 'form-checkbox'}),
             'controle_cheque': forms.Select(attrs={'class': 'form-control'}),
             'modalidade': forms.Select(attrs={'class': 'form-control'}),
             'taxa_administracao': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),

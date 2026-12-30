@@ -45,51 +45,112 @@
         <!-- Left Panel: Items -->
         <div class="flex-1 flex flex-col gap-3 min-w-0">
 
-            <!-- Tipo Operação + Cliente + Vendedor -->
-            <div class="relative z-30 bg-white rounded-xl shadow-sm border border-gray-100 p-3">
-                <div class="flex items-center gap-4">
+            <!-- Tipo Operação + Cliente + Vendedor (Layout amplo e navegável por teclado) -->
+            <div class="relative z-30 bg-white rounded-xl shadow-sm border border-gray-200 p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex bg-gray-100 rounded-lg p-0.5">
                         <button @click="tipoOperacao = 'VENDA'" :class="tipoOperacao === 'VENDA' ? 'bg-white shadow-sm text-blue-700' : 'text-gray-500 hover:text-gray-700'"
-                                class="px-3 py-1.5 rounded-md text-sm font-medium transition">
-                            <i class="fas fa-shopping-cart mr-1"></i>Venda
+                                class="px-3.5 py-1.5 rounded-md text-sm font-semibold transition">
+                            <i class="fas fa-shopping-cart mr-1.5"></i>Venda
                         </button>
                         <button @click="tipoOperacao = 'CONDICIONAL'" :class="tipoOperacao === 'CONDICIONAL' ? 'bg-white shadow-sm text-yellow-700' : 'text-gray-500 hover:text-gray-700'"
-                                class="px-3 py-1.5 rounded-md text-sm font-medium transition">
-                            <i class="fas fa-clipboard-list mr-1"></i>Condicional
+                                class="px-3.5 py-1.5 rounded-md text-sm font-semibold transition">
+                            <i class="fas fa-clipboard-list mr-1.5"></i>Condicional
                         </button>
                         <button @click="abrirImportarCondicional" :class="tipoOperacao === 'DEVOLUCAO' ? 'bg-white shadow-sm text-red-700' : 'text-gray-500 hover:text-gray-700'"
-                                class="px-3 py-1.5 rounded-md text-sm font-medium transition">
-                            <i class="fas fa-download mr-1"></i>Importar Condicional
+                                class="px-3.5 py-1.5 rounded-md text-sm font-semibold transition">
+                            <i class="fas fa-download mr-1.5"></i>Importar Condicional
                         </button>
                     </div>
-                    <div class="flex-1 flex items-center gap-3">
-                        <div class="flex-1 relative">
-                            <input type="text" x-model="buscaCliente"
-                                   @input.debounce="buscarClientes"
-                                   @keydown.enter="selecionarPrimeiroCliente"
-                                   :placeholder="clienteSelecionado ? clienteSelecionado.nome : 'Cliente (nome, CPF ou CNPJ)'"
-                                   class="w-full pl-9 pr-8 py-1.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                   :class="clienteSelecionado ? 'bg-green-50 border-green-300 text-green-800 font-medium' : ''">
-                            <i class="fas fa-user absolute left-3 top-2.5 text-gray-400 text-sm"></i>
-                            <button @click="clienteSelecionado ? limparCliente() : (modalCadastroCliente = true)"
-                                    class="absolute right-2 top-1.5 text-blue-500 hover:text-blue-700">
-                                <i :class="clienteSelecionado ? 'fas fa-times text-green-600' : 'fas fa-plus-circle'"></i>
+                    <span class="text-xs text-gray-400 hidden sm:inline">
+                        <i class="fas fa-keyboard mr-1"></i> Cliente → Vendedor → Produto (use ↑ ↓ Enter)
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                    <!-- Campo Cliente amplo com dropdown inline -->
+                    <div class="lg:col-span-7 relative">
+                        <div class="relative">
+                            <i class="fas fa-user absolute left-3.5 top-3.5 text-gray-400 text-base"></i>
+                            <input type="text"
+                                   x-ref="inputCliente"
+                                   x-model="buscaCliente"
+                                   @input.debounce.200ms="buscarClientes()"
+                                   @keydown.arrow-down.prevent="moverCliente(1)"
+                                   @keydown.arrow-up.prevent="moverCliente(-1)"
+                                   @keydown.enter.prevent="confirmarClienteEnter()"
+                                   @keydown.escape="resultadosClientes = []"
+                                   :placeholder="clienteSelecionado ? clienteSelecionado.nome : 'Buscar Cliente (nome, CPF ou CNPJ — ↑ ↓ Enter)'"
+                                   class="w-full pl-10 pr-10 py-2.5 text-base border-2 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                   :class="clienteSelecionado && !buscaCliente ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold placeholder-emerald-800' : 'border-gray-200 bg-white'">
+                            <button type="button" @click="clienteSelecionado ? limparCliente() : (modalCadastroCliente = true)"
+                                    :title="clienteSelecionado ? 'Trocar cliente' : 'Cadastrar novo cliente'"
+                                    class="absolute right-3 top-2.5 text-lg text-blue-500 hover:text-blue-700">
+                                <i :class="clienteSelecionado ? 'fas fa-times-circle text-emerald-600 hover:text-red-500' : 'fas fa-plus-circle'"></i>
                             </button>
                         </div>
-                        <div class="relative" x-data="{ open: false }">
-                            <button @click="open = !open" class="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-800 bg-gray-50 px-3 py-1.5 rounded-lg border">
-                                <i class="fas fa-user-tie"></i>
-                                <span x-text="vendedorId ? vendedores.find(v => v.chave == vendedorId)?.nome?.substring(0, 15) || 'Vendedor' : 'Vendedor'"></span>
+
+                        <!-- Dropdown inline de Clientes -->
+                        <div x-show="resultadosClientes.length > 0"
+                             @click.outside="resultadosClientes = []"
+                             class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl z-50 max-h-72 overflow-y-auto divide-y divide-gray-100">
+                            <template x-for="(cli, idx) in resultadosClientes" :key="cli.chave">
+                                <button type="button"
+                                        @click="selecionarCliente(cli)"
+                                        @mouseenter="idxCliente = idx"
+                                        :class="idxCliente === idx ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50'"
+                                        class="w-full text-left px-4 py-2.5 transition flex items-center justify-between gap-2">
+                                    <div>
+                                        <div class="font-semibold text-sm text-gray-900" x-text="cli.nome"></div>
+                                        <div class="text-xs text-gray-500 flex flex-wrap gap-x-3">
+                                            <span x-show="cli.cpf_cnpj"><i class="fas fa-id-card mr-1"></i><span x-text="cli.cpf_cnpj"></span></span>
+                                            <span x-show="cli.telefone"><i class="fas fa-phone mr-1"></i><span x-text="cli.telefone"></span></span>
+                                        </div>
+                                    </div>
+                                    <span class="text-xs text-gray-400 shrink-0" x-text="cli.cidade"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Campo Vendedor amplo com busca por teclado (iniciais/nome + ↑ ↓ Enter) -->
+                    <div class="lg:col-span-5 relative">
+                        <div class="relative">
+                            <i class="fas fa-user-tie absolute left-3.5 top-3.5 text-gray-400 text-base"></i>
+                            <input type="text"
+                                   x-ref="inputVendedor"
+                                   x-model="buscaVendedor"
+                                   @focus="vendedorAberto = true; idxVendedor = 0"
+                                   @input="vendedorAberto = true; idxVendedor = 0"
+                                   @keydown.arrow-down.prevent="moverVendedor(1)"
+                                   @keydown.arrow-up.prevent="moverVendedor(-1)"
+                                   @keydown.enter.prevent="confirmarVendedorEnter()"
+                                   @keydown.escape="vendedorAberto = false; buscaVendedor = ''"
+                                   :placeholder="nomeVendedorSelecionado || 'Vendedor (digite iniciais — ↑ ↓ Enter)'"
+                                   class="w-full pl-10 pr-8 py-2.5 text-base border-2 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                                   :class="vendedorId && !buscaVendedor ? 'bg-blue-50/70 border-blue-200 text-blue-900 font-semibold placeholder-blue-900' : 'border-gray-200 bg-white'">
+                            <button type="button" @click="vendedorAberto = !vendedorAberto; if (vendedorAberto) $refs.inputVendedor.focus()"
+                                    class="absolute right-3 top-3 text-gray-400 hover:text-gray-700">
                                 <i class="fas fa-chevron-down text-xs"></i>
                             </button>
-                            <div x-show="open" @click.away="open = false"
-                                 class="absolute right-0 mt-1 bg-white border rounded-lg shadow-xl z-50 w-64 max-h-60 overflow-y-auto">
-                                <template x-for="v in vendedores" :key="v.chave">
-                                    <button @click="vendedorId = v.chave; open = false"
-                                            class="w-full text-left px-3 py-2 text-sm hover:bg-blue-50"
-                                            :class="vendedorId == v.chave ? 'bg-blue-50 text-blue-700 font-medium' : ''"
-                                            x-text="v.nome"></button>
-                                </template>
+                        </div>
+
+                        <!-- Dropdown Vendedor -->
+                        <div x-show="vendedorAberto"
+                             @click.outside="vendedorAberto = false"
+                             class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto divide-y divide-gray-100">
+                            <template x-for="(v, idx) in vendedoresFiltrados" :key="v.chave">
+                                <button type="button"
+                                        @click="selecionarVendedor(v)"
+                                        @mouseenter="idxVendedor = idx"
+                                        :class="idxVendedor === idx ? 'bg-blue-50 text-blue-800 font-semibold' : (vendedorId == v.chave ? 'bg-blue-50/40 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-50')"
+                                        class="w-full text-left px-4 py-2.5 text-sm transition flex items-center justify-between">
+                                    <span x-text="v.nome"></span>
+                                    <i x-show="vendedorId == v.chave" class="fas fa-check text-blue-600 text-xs"></i>
+                                </button>
+                            </template>
+                            <div x-show="vendedoresFiltrados.length === 0" class="px-4 py-3 text-xs text-gray-400 text-center">
+                                Nenhum vendedor encontrado
                             </div>
                         </div>
                     </div>
@@ -99,14 +160,14 @@
             <!-- Search + Items Card -->
             <div class="flex-1 rounded-xl shadow-sm border flex flex-col min-h-0 transition-colors duration-300"
                  :class="tipoOperacao === 'CONDICIONAL' ? 'bg-yellow-50 border-yellow-200' : 'bg-white border-gray-100'">
-                <!-- Search Bar -->
-                <div class="p-3 border-b border-gray-100">
+                <!-- Search Bar ampla e visível -->
+                <div class="p-3.5 border-b border-gray-100">
                     <div class="relative">
-                        <i class="fas fa-barcode absolute left-3 top-3 text-gray-400"></i>
+                        <i class="fas fa-barcode absolute left-4 top-3.5 text-blue-500 text-lg"></i>
                         <input type="text" x-ref="inputProduto" x-model="codigoBusca"
                                @keydown.enter="buscarProduto"
-                               placeholder="Código, código de barras ou nome do produto (Enter)"
-                               class="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" autofocus>
+                               placeholder="Digite o código, bip o código de barras ou nome do produto e pressione Enter..."
+                               class="w-full pl-11 pr-4 py-3 text-base font-medium border-2 border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white shadow-sm" autofocus>
                     </div>
                 </div>
 
@@ -250,32 +311,6 @@
         </div>
     </div>
 
-    <!-- MODAL SELEÇÃO CLIENTE -->
-    <div x-show="resultadosClientes.length > 0 && !clienteSelecionado" x-transition class="fixed inset-0 bg-black/50 flex items-start justify-center pt-24 z-50" @click.away="resultadosClientes = []">
-        <div class="bg-white rounded-2xl shadow-2xl w-[500px] max-h-[60vh] overflow-y-auto">
-            <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-blue-600 to-blue-500 text-white rounded-t-2xl">
-                <h3 class="font-bold"><i class="fas fa-user mr-2"></i>Selecione o Cliente</h3>
-                <button @click="resultadosClientes = []" class="text-white/80 hover:text-white"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="p-3 space-y-1">
-                <template x-for="cli in resultadosClientes" :key="cli.chave">
-                    <button @click="selecionarCliente(cli)"
-                            class="w-full text-left p-3 border border-gray-100 rounded-xl hover:border-blue-400 hover:bg-blue-50/50 transition">
-                        <div class="flex justify-between items-center">
-                            <div>
-                                <div class="font-medium text-gray-800" x-text="cli.nome"></div>
-                                <div class="text-xs text-gray-500 mt-0.5 flex gap-3">
-                                    <span x-show="cli.cpf_cnpj"><i class="fas fa-id-card mr-1"></i><span x-text="cli.cpf_cnpj"></span></span>
-                                    <span x-show="cli.telefone"><i class="fas fa-phone mr-1"></i><span x-text="cli.telefone"></span></span>
-                                </div>
-                            </div>
-                            <div class="text-xs text-gray-400 text-right" x-text="cli.cidade"></div>
-                        </div>
-                    </button>
-                </template>
-            </div>
-        </div>
-    </div>
     <div x-show="modalResumoCaixa" x-transition class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
         <div @click.away="modalResumoCaixa = false" class="bg-white rounded-2xl shadow-2xl w-[520px] max-h-[90vh] flex flex-col">
             <div class="p-5 border-b border-gray-100 flex justify-between items-center flex-shrink-0">
@@ -428,17 +463,46 @@
                     </div>
                 </div>
 
-                <!-- Grid Tipos Pagamento -->
-                <div class="grid grid-cols-4 gap-2 mb-4">
-                    <template x-for="(tp, idx) in tiposPagamento" :key="tp.id">
-                        <button @click="selecionarTipoPagamento(tp)"
+                <!-- Grid Tipos Pagamento (Apenas Favoritos PDV) -->
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">
+                    <template x-for="(tp, idx) in tiposPagamentoFavoritos" :key="tp.id">
+                        <button type="button" @click="selecionarTipoPagamento(tp)"
                                 class="p-3 border-2 rounded-xl hover:border-blue-400 hover:bg-blue-50/50 transition text-center relative"
                                 :class="tipoPagamentoSelecionado?.id === tp.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200'">
                             <i :class="tp.icone" class="text-xl"></i>
-                            <div class="text-[10px] font-medium mt-1 text-gray-600" x-text="tp.nome"></div>
-                            <span class="absolute -top-1.5 -right-1.5 bg-gray-700 text-white text-[9px] px-1 rounded-full flex items-center justify-center font-bold" x-text="'F' + (idx + 3)"></span>
+                            <div class="text-[11px] font-semibold mt-1 text-gray-700" x-text="tp.nome"></div>
+                            <span x-show="idx < 10" class="absolute -top-1.5 -right-1.5 bg-gray-700 text-white text-[9px] px-1.5 rounded-full flex items-center justify-center font-bold" x-text="'F' + (idx + 3)"></span>
                         </button>
                     </template>
+                </div>
+
+                <!-- Busca de Outras Formas de Pagamento (não-favoritos) -->
+                <div x-show="tiposPagamentoOutros.length > 0" class="mb-4 relative">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+                        <input type="text"
+                               x-model="buscaOutroPagamento"
+                               @focus="outrosPagamentosAberto = true"
+                               @input="outrosPagamentosAberto = true"
+                               @keydown.escape="outrosPagamentosAberto = false"
+                               placeholder="Outras formas de pagamento (digite para buscar)..."
+                               class="w-full pl-8 pr-3 py-2 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div x-show="outrosPagamentosAberto"
+                         @click.outside="outrosPagamentosAberto = false"
+                         class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-gray-100">
+                        <template x-for="tp in outrosPagamentosFiltrados" :key="tp.id">
+                            <button type="button"
+                                    @click="selecionarTipoPagamento(tp); outrosPagamentosAberto = false; buscaOutroPagamento = ''"
+                                    class="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 flex items-center gap-2">
+                                <i :class="tp.icone"></i>
+                                <span class="font-medium text-gray-800" x-text="tp.nome"></span>
+                            </button>
+                        </template>
+                        <div x-show="outrosPagamentosFiltrados.length === 0" class="px-3 py-2 text-xs text-gray-400 text-center">
+                            Nenhuma forma encontrada
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Form Adicionar Pagamento -->
@@ -810,12 +874,44 @@ function pdvApp() {
         tipoOperacao: 'VENDA',
         codigoBusca: '',
         buscaCliente: '',
+        ultimoTermoBuscadoCliente: '',
+        idxCliente: 0,
         clienteSelecionado: null,
         resultadosClientes: [],
         vendedorId: '',
+        buscaVendedor: '',
+        vendedorAberto: false,
+        idxVendedor: 0,
         vendedores: {{ vendedores_json|safe }},
+        buscaOutroPagamento: '',
+        outrosPagamentosAberto: false,
         clientePadrao: {{ cliente_padrao_json|safe }},
         vendedorPadrao: {{ vendedor_padrao_json|safe }},
+
+        get nomeVendedorSelecionado() {
+            const v = this.vendedores.find(x => String(x.chave) === String(this.vendedorId));
+            return v ? v.nome : '';
+        },
+        get vendedoresFiltrados() {
+            const q = (this.buscaVendedor || '').trim().toLowerCase();
+            if (!q) return this.vendedores;
+            const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const qn = norm(q);
+            return this.vendedores.filter(v => norm(v.nome).includes(qn));
+        },
+        get tiposPagamentoFavoritos() {
+            const favs = this.tiposPagamento.filter(tp => tp.favorito);
+            return favs.length > 0 ? favs : this.tiposPagamento.slice(0, 8);
+        },
+        get tiposPagamentoOutros() {
+            const favIds = new Set(this.tiposPagamentoFavoritos.map(tp => tp.id));
+            return this.tiposPagamento.filter(tp => !favIds.has(tp.id));
+        },
+        get outrosPagamentosFiltrados() {
+            const q = (this.buscaOutroPagamento || '').trim().toLowerCase();
+            if (!q) return this.tiposPagamentoOutros;
+            return this.tiposPagamentoOutros.filter(tp => (tp.nome || '').toLowerCase().includes(q));
+        },
 
         init() {
             if (this.clientePadrao) this.clienteSelecionado = this.clientePadrao;
@@ -892,9 +988,10 @@ function pdvApp() {
             if (this.modalPagamento) {
                 const fMap = { F3: 0, F4: 1, F5: 2, F6: 3, F7: 4, F8: 5, F9: 6, F10: 7, F11: 8, F12: 9 };
                 const idx = fMap[e.key];
-                if (idx !== undefined && this.tiposPagamento[idx]) {
+                const favs = this.tiposPagamentoFavoritos;
+                if (idx !== undefined && favs[idx]) {
                     e.preventDefault();
-                    this.selecionarTipoPagamento(this.tiposPagamento[idx]);
+                    this.selecionarTipoPagamento(favs[idx]);
                 }
                 if (e.key === 'F2') {
                     e.preventDefault();
@@ -1040,30 +1137,88 @@ function pdvApp() {
         // Cliente
         async buscarClientes() {
             const termo = this.buscaCliente.trim();
-            if (termo.length < 3) { this.resultadosClientes = []; return; }
+            this.ultimoTermoBuscadoCliente = termo;
+            if (termo.length < 2) {
+                this.resultadosClientes = [];
+                this.idxCliente = 0;
+                return;
+            }
             try {
                 const resp = await fetch(`{% url 'cadastros:api_pessoas' %}?q=${encodeURIComponent(termo)}`);
                 const data = await resp.json();
+                // Descarta resposta antiga se o usuário já continuou digitando
+                if (this.buscaCliente.trim() !== termo) return;
                 this.resultadosClientes = data.results || [];
+                this.idxCliente = 0;
             } catch(e) {
                 this.resultadosClientes = [];
             }
         },
 
-        selecionarPrimeiroCliente() {
+        moverCliente(delta) {
+            if (!this.resultadosClientes.length) return;
+            this.idxCliente = (this.idxCliente + delta + this.resultadosClientes.length) % this.resultadosClientes.length;
+        },
+
+        async confirmarClienteEnter() {
+            const termo = this.buscaCliente.trim();
+            if (termo.length < 2) return;
+            if (termo !== this.ultimoTermoBuscadoCliente) {
+                await this.buscarClientes();
+            }
             if (this.resultadosClientes.length > 0) {
-                this.selecionarCliente(this.resultadosClientes[0]);
+                this.selecionarCliente(this.resultadosClientes[this.idxCliente] || this.resultadosClientes[0]);
             }
         },
 
         selecionarCliente(cliente) {
             this.clienteSelecionado = cliente;
             this.buscaCliente = '';
+            this.ultimoTermoBuscadoCliente = '';
             this.resultadosClientes = [];
+            this.idxCliente = 0;
+            // Vai direto para o campo de vendedor para selecionar com o teclado
+            this.$nextTick(() => {
+                if (this.$refs.inputVendedor) {
+                    this.buscaVendedor = '';
+                    this.vendedorAberto = true;
+                    this.idxVendedor = 0;
+                    this.$refs.inputVendedor.focus();
+                }
+            });
         },
 
         limparCliente() {
             this.clienteSelecionado = null;
+            this.buscaCliente = '';
+            this.resultadosClientes = [];
+            this.$nextTick(() => { if (this.$refs.inputCliente) this.$refs.inputCliente.focus(); });
+        },
+
+        // Vendedor com teclado
+        moverVendedor(delta) {
+            const lista = this.vendedoresFiltrados;
+            if (!lista.length) return;
+            this.vendedorAberto = true;
+            this.idxVendedor = (this.idxVendedor + delta + lista.length) % lista.length;
+        },
+
+        confirmarVendedorEnter() {
+            const lista = this.vendedoresFiltrados;
+            if (lista.length > 0) {
+                this.selecionarVendedor(lista[this.idxVendedor] || lista[0]);
+            } else {
+                this.vendedorAberto = false;
+                this.$nextTick(() => { if (this.$refs.inputProduto) this.$refs.inputProduto.focus(); });
+            }
+        },
+
+        selecionarVendedor(v) {
+            this.vendedorId = v.chave;
+            this.buscaVendedor = '';
+            this.vendedorAberto = false;
+            this.idxVendedor = 0;
+            this.$nextTick(() => { if (this.$refs.inputProduto) this.$refs.inputProduto.focus(); });
         },
 
         // Pagamento
