@@ -13,16 +13,21 @@
       </h2>
     </div>
     <div class="p-6">
-      <label class="block text-xs font-bold text-gray-600 mb-1 uppercase tracking-wider">Buscar Cliente</label>
+      <label class="block text-xs font-bold text-gray-600 mb-1 uppercase tracking-wider">Buscar Cliente <span class="text-gray-400 font-normal normal-case">(use ↑ ↓ Enter)</span></label>
       <div class="relative">
         <input
           type="text"
+          x-ref="inputBuscaCliente"
           x-model="buscaCliente"
-          @input.debounce.300ms="pesquisarCliente()"
+          @input.debounce.200ms="pesquisarCliente()"
+          @keydown.arrow-down.prevent="moverBusca(1)"
+          @keydown.arrow-up.prevent="moverBusca(-1)"
+          @keydown.enter.prevent="confirmarBuscaEnter()"
           @keydown.escape="resultadosBusca = []"
-          placeholder="Digite pelo menos 3 letras do nome ou CPF/CNPJ..."
-          class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 outline-none pr-10 shadow-sm"
+          placeholder="Digite o nome ou CPF/CNPJ do cliente e pressione Enter..."
+          class="w-full border border-gray-300 rounded-xl px-4 py-3 text-base focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 outline-none pr-10 shadow-sm"
           autocomplete="off"
+          autofocus
         >
         <i class="fas fa-search absolute right-3.5 top-3.5 text-gray-400 pointer-events-none"></i>
 
@@ -33,10 +38,12 @@
           @click.away="resultadosBusca = []"
           class="absolute left-0 right-0 top-full z-50 bg-white border border-gray-200 rounded-xl mt-1 shadow-2xl max-h-64 overflow-y-auto"
         >
-          <template x-for="c in resultadosBusca" :key="c.chave">
+          <template x-for="(c, idx) in resultadosBusca" :key="c.chave">
             <div
               @click="selecionarCliente(c)"
-              class="px-4 py-3 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 last:border-0 flex justify-between items-center transition"
+              @mouseenter="idxBusca = idx"
+              :class="idxBusca === idx ? 'bg-indigo-50' : 'hover:bg-indigo-50/60'"
+              class="px-4 py-3 cursor-pointer border-b border-gray-100 last:border-0 flex justify-between items-center transition"
             >
               <div>
                 <p class="font-semibold text-sm text-gray-800" x-text="c.nome"></p>
@@ -122,8 +129,9 @@
           </button>
         </div>
       </div>
+      <div class="max-h-[380px] overflow-y-auto">
       <table class="w-full text-sm text-left">
-        <thead class="bg-gray-50 text-[11px] uppercase font-bold text-gray-500 border-b border-gray-100">
+        <thead class="bg-gray-50 text-[11px] uppercase font-bold text-gray-500 border-b border-gray-100 sticky top-0 z-10 shadow-sm">
           <tr>
             <th class="px-4 py-3 w-10 text-center"></th>
             <th class="px-4 py-3">Vencimento</th>
@@ -181,6 +189,7 @@
           </tr>
         </tbody>
       </table>
+      </div>
 
       <!-- Barra de ação inferior (quando há seleção) -->
       <div
@@ -317,13 +326,13 @@
           </div>
         </div>
 
-        <!-- Grade de Tipos de Pagamento (Tiles como no PDV) -->
+        <!-- Grade de Tipos de Pagamento (Favoritos + Busca dos demais) -->
         <div>
           <label class="block text-xs font-bold text-gray-600 mb-2 uppercase tracking-wider">
             Selecione a Forma de Pagamento
           </label>
-          <div class="grid grid-cols-4 gap-2.5">
-            <template x-for="tp in tiposPagamento" :key="tp.id">
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+            <template x-for="tp in tiposPagamentoFavoritos" :key="tp.id">
               <button
                 type="button"
                 @click="selecionarTipoPagamento(tp)"
@@ -336,6 +345,38 @@
                 <div class="text-[11px] font-bold text-gray-700 leading-tight" x-text="tp.nome"></div>
               </button>
             </template>
+          </div>
+
+          <!-- Busca de Outras Formas (não-favoritos) -->
+          <div x-show="tiposPagamentoOutros.length > 0" class="mt-3 relative">
+            <div class="relative">
+              <i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+              <input type="text"
+                     x-model="buscaOutroPagamento"
+                     @focus="outrosPagamentosAberto = true"
+                     @input="outrosPagamentosAberto = true"
+                     @keydown.escape="outrosPagamentosAberto = false"
+                     placeholder="Outras formas de pagamento (digite para buscar)..."
+                     class="w-full pl-8 pr-3 py-2 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-400 outline-none">
+            </div>
+            <div x-show="outrosPagamentosAberto"
+                 @click.outside="outrosPagamentosAberto = false"
+                 class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-gray-100">
+              <template x-for="tp in outrosPagamentosFiltrados" :key="tp.id">
+                <button type="button"
+                        @click="selecionarTipoPagamento(tp); outrosPagamentosAberto = false; buscaOutroPagamento = ''"
+                        class="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 flex items-center gap-2">
+                  <i :class="tp.icone"></i>
+                  <span class="font-medium text-gray-800" x-text="tp.nome"></span>
+                </button>
+              </template>
+              <div x-show="outrosPagamentosFiltrados.length === 0" class="px-3 py-2 text-xs text-gray-400 text-center">
+                Nenhuma forma encontrada
+              </div>
+            </div>
+            <p x-show="tipoSelecionado && !tipoSelecionado.favorito" class="mt-1.5 text-xs text-indigo-700 font-semibold">
+              Selecionado: <span x-text="tipoSelecionado?.nome"></span>
+            </p>
           </div>
         </div>
 
@@ -469,6 +510,8 @@ function crediario(tiposPagamentoInicial) {
   return {
     // ── Busca de cliente ──────────────────────────────────────────
     buscaCliente: '',
+    ultimoTermoBuscado: '',
+    idxBusca: 0,
     resultadosBusca: [],
     carregandoBusca: false,
     semResultados: false,
@@ -482,6 +525,8 @@ function crediario(tiposPagamentoInicial) {
     // ── Modal de Pagamento & Baixa Parcial ─────────────────────────
     modalPagamento: false,
     tiposPagamento: tiposPagamentoInicial || [],
+    buscaOutroPagamento: '',
+    outrosPagamentosAberto: false,
     tipoSelecionado: null,
     valorQuitar: 0,      // Valor efetivo que abaterá das parcelas
     valorEntregue: 0,    // Valor entregue em dinheiro para troco
@@ -493,13 +538,27 @@ function crediario(tiposPagamentoInicial) {
     toast: { show: false, msg: '', tipo: 'sucesso' },
 
     init() {
-      if (this.tiposPagamento.length > 0) {
-        const din = this.tiposPagamento.find(t => t.dinheiro) || this.tiposPagamento[0];
+      const lista = this.tiposPagamentoFavoritos;
+      if (lista.length > 0) {
+        const din = lista.find(t => t.dinheiro) || lista[0];
         this.tipoSelecionado = din;
       }
     },
 
     // ── Computed ──────────────────────────────────────────────────
+    get tiposPagamentoFavoritos() {
+      const favs = this.tiposPagamento.filter(tp => tp.favorito);
+      return favs.length > 0 ? favs : this.tiposPagamento.slice(0, 8);
+    },
+    get tiposPagamentoOutros() {
+      const favIds = new Set(this.tiposPagamentoFavoritos.map(tp => tp.id));
+      return this.tiposPagamento.filter(tp => !favIds.has(tp.id));
+    },
+    get outrosPagamentosFiltrados() {
+      const q = (this.buscaOutroPagamento || '').trim().toLowerCase();
+      if (!q) return this.tiposPagamentoOutros;
+      return this.tiposPagamentoOutros.filter(tp => (tp.nome || '').toLowerCase().includes(q));
+    },
     get totalSelecionado() {
       return this.parcelas
         .filter(p => this.selecionados.includes(p.id))
@@ -516,11 +575,13 @@ function crediario(tiposPagamentoInicial) {
       setTimeout(() => this.toast.show = false, 4000);
     },
 
-    // ── Busca de clientes ─────────────────────────────────────────
+    // ── Busca de clientes (com teclado ↑ ↓ Enter) ─────────────────
     async pesquisarCliente() {
       const termo = this.buscaCliente.trim();
-      if (termo.length < 3) {
+      this.ultimoTermoBuscado = termo;
+      if (termo.length < 2) {
         this.resultadosBusca = [];
+        this.idxBusca = 0;
         this.semResultados = false;
         return;
       }
@@ -529,7 +590,9 @@ function crediario(tiposPagamentoInicial) {
       try {
         const r = await fetch(`/cadastros/api/pessoas/?q=${encodeURIComponent(termo)}`);
         const d = await r.json();
+        if (this.buscaCliente.trim() !== termo) return;
         this.resultadosBusca = d.results || [];
+        this.idxBusca = 0;
         this.semResultados = this.resultadosBusca.length === 0;
       } catch (e) {
         this.showToast('Erro ao buscar clientes.', 'erro');
@@ -538,9 +601,27 @@ function crediario(tiposPagamentoInicial) {
       }
     },
 
+    moverBusca(delta) {
+      if (!this.resultadosBusca.length) return;
+      this.idxBusca = (this.idxBusca + delta + this.resultadosBusca.length) % this.resultadosBusca.length;
+    },
+
+    async confirmarBuscaEnter() {
+      const termo = this.buscaCliente.trim();
+      if (termo.length < 2) return;
+      if (termo !== this.ultimoTermoBuscado) {
+        await this.pesquisarCliente();
+      }
+      if (this.resultadosBusca.length > 0) {
+        await this.selecionarCliente(this.resultadosBusca[this.idxBusca] || this.resultadosBusca[0]);
+      }
+    },
+
     async selecionarCliente(c) {
       this.buscaCliente = c.nome;
+      this.ultimoTermoBuscado = c.nome;
       this.resultadosBusca = [];
+      this.idxBusca = 0;
       this.semResultados = false;
       await this.carregarParcelas(c.chave);
     },
@@ -550,8 +631,11 @@ function crediario(tiposPagamentoInicial) {
       this.parcelas = [];
       this.selecionados = [];
       this.buscaCliente = '';
+      this.ultimoTermoBuscado = '';
       this.resultadosBusca = [];
+      this.idxBusca = 0;
       this.modalPagamento = false;
+      this.$nextTick(() => { if (this.$refs.inputBuscaCliente) this.$refs.inputBuscaCliente.focus(); });
     },
 
     // ── Parcelas ─────────────────────────────────────────────────

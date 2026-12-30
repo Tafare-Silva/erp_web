@@ -662,7 +662,7 @@ def recebimento_crediario(request):
     """
     hoje = date.today()
     caixa_aberto = Caixa.objects.filter(usuario=request.user, aberto=True).exists()
-    tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('tipo_pagamento')
+    tipos_pagamento = TipoPagamento.objects.filter(ativo=True).order_by('-favorito_pdv', 'tipo_pagamento')
     contas_bancarias = ContaBancaria.objects.filter(inativo=False).order_by('nome_conta')
 
     icon_map = {
@@ -693,6 +693,7 @@ def recebimento_crediario(request):
             'nome': tp.tipo_pagamento,
             'icone': icone,
             'dinheiro': 'DINHEIRO' in nome_upper,
+            'favorito': bool(tp.favorito_pdv),
         })
 
     context = {
