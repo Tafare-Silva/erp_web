@@ -67,6 +67,7 @@ class Command(BaseCommand):
         parser.add_argument('--somente-com-estoque', action='store_true', help='Migra apenas produtos com saldo > 0')
         parser.add_argument('--somente-movimentados', action='store_true', help='Migra apenas produtos que tiveram movimentação de estoque')
         parser.add_argument('--pular-titulos', action='store_true', help='Não migrar títulos financeiros em aberto')
+        parser.add_argument('--atualizar-precos', action='store_true', help='Atualiza preco_venda e custo_referencia dos produtos já migrados')
         parser.add_argument('--vencimento-desde', default='', help='Filtra títulos em aberto com vencimento >= YYYY-MM-DD')
         parser.add_argument('--dry-run', action='store_true', help='Apenas simula e exibe contagens sem gravar')
 
@@ -160,7 +161,8 @@ class Command(BaseCommand):
         # 4. Produtos, Códigos de Barras e Estoque Inicial
         self.stdout.write('Migrando produtos e códigos de barras...')
         prods_map = self._migrar_produtos(
-            cur, schema, prods_alvo, marcas_map, divisoes_map, unidades_map, locais_map, pessoas_map
+            cur, schema, prods_alvo, marcas_map, divisoes_map, unidades_map, locais_map, pessoas_map,
+            atualizar_precos=opts['atualizar_precos'],
         )
         self._migrar_codigos_barras(cur, prods_map)
         self._migrar_estoque_inicial(opts['dbname'], schema, prods_map, saldos_map, locais_map)
@@ -410,7 +412,7 @@ class Command(BaseCommand):
         if batch:
             EnderecoPessoa.objects.bulk_create(batch, ignore_conflicts=True)
 
-    def _migrar_produtos(self, cur, schema, prods_alvo, marcas_map, divisoes_map, unidades_map, locais_map, pessoas_map) -> dict:
+    def _migrar_produtos(self, cur, schema, prods_alvo, marcas_map, divisoes_map, unidades_map, locais_map, pessoas_map, atualizar_precos=False) -> dict:
         marca_padrao = next(iter(marcas_map.values()), None) or Marca.objects.get_or_create(nome='DIVERSOS')[0]
         div_padrao = next(iter(divisoes_map.values()), None) or Divisao.objects.get_or_create(nome='GERAL', defaults={'codigo': 'GER'})[0]
         un_padrao = unidades_map.get('UNIDADE') or Unidade.objects.filter(simbolo='UN').first() or Unidade.objects.get_or_create(nome='UNIDADE', defaults={'simbolo': 'UN'})[0]
@@ -418,39 +420,38 @@ class Command(BaseCommand):
         ncm_padrao = NCM.objects.filter(ncm='00000000').first() or NCM.objects.first() or NCM.objects.create(ncm='00000000', descricao='Padrão')
         ncms_map = {n.ncm: n for n in NCM.objects.all()}
 
-        # Custos da filial (se existirem)
-        cur.execute(f'SELECT "fk_produtos$produto", vr_unitario_nota FROM "{schema}".valor_unitario_produto')
-        custos_filial = {pid: _dec(v) for pid, v in cur.fetchall() if v is not None}
+        # Verifica se o schema possui as funções obter_preco_venda e obter_custo_produto do Delphi
+        cur.execute("""
+            SELECT routine_name FROM information_schema.routines
+            WHERE routine_schema = %s AND routine_name IN ('obter_preco_venda', 'obter_custo_produto')
+        """, (schema,))
+        funcoes = {r[0] for r in cur.fetchall()}
+        expr_preco = f'COALESCE("{schema}".obter_preco_venda(pk_chave), preco_venda, 0)' if 'obter_preco_venda' in funcoes else 'COALESCE(preco_venda, 0)'
+        expr_custo = f'COALESCE("{schema}".obter_custo_produto(pk_chave), custo_referencia, 0)' if 'obter_custo_produto' in funcoes else 'COALESCE(custo_referencia, 0)'
 
+        select_sql = f"""
+            SELECT pk_chave, nome, "fk_marcas$marca", "fk_divisoes$divisao", inativo,
+                   "fk_ncm$ncm", referencia_fabrica, "fk_unidades$unidade_venda",
+                   {expr_preco} AS preco_venda_calc,
+                   {expr_custo} AS custo_calc,
+                   "fk_local_estoque$local_padrao",
+                   "fk_fornecedores$fornecedor_principal", aplicacao, pode_alterar_preco_venda,
+                   cest, estoque_minimo, permitir_estoque_negativo, tamanho, cor, genero, colecao, categoria
+            FROM cadastros.produtos
+        """
         if prods_alvo is not None:
             if not prods_alvo:
                 return {}
-            cur.execute("""
-                SELECT pk_chave, nome, "fk_marcas$marca", "fk_divisoes$divisao", inativo,
-                       "fk_ncm$ncm", referencia_fabrica, "fk_unidades$unidade_venda",
-                       preco_venda, custo_referencia, "fk_local_estoque$local_padrao",
-                       "fk_fornecedores$fornecedor_principal", aplicacao, pode_alterar_preco_venda,
-                       cest, estoque_minimo, permitir_estoque_negativo, tamanho, cor, genero, colecao, categoria
-                FROM cadastros.produtos
-                WHERE pk_chave = ANY(%s)
-                ORDER BY pk_chave
-            """, (list(prods_alvo),))
+            cur.execute(select_sql + ' WHERE pk_chave = ANY(%s) ORDER BY pk_chave', (list(prods_alvo),))
         else:
-            cur.execute("""
-                SELECT pk_chave, nome, "fk_marcas$marca", "fk_divisoes$divisao", inativo,
-                       "fk_ncm$ncm", referencia_fabrica, "fk_unidades$unidade_venda",
-                       preco_venda, custo_referencia, "fk_local_estoque$local_padrao",
-                       "fk_fornecedores$fornecedor_principal", aplicacao, pode_alterar_preco_venda,
-                       cest, estoque_minimo, permitir_estoque_negativo, tamanho, cor, genero, colecao, categoria
-                FROM cadastros.produtos
-                ORDER BY pk_chave
-            """)
+            cur.execute(select_sql + ' ORDER BY pk_chave')
 
         existentes_codigo = {
-            p.codigo: p.pk_chave
-            for p in Produto.objects.exclude(codigo__isnull=True).exclude(codigo='').only('pk_chave', 'codigo')
+            p.codigo: p
+            for p in Produto.objects.exclude(codigo__isnull=True).exclude(codigo='').only('pk_chave', 'codigo', 'preco_venda', 'custo_referencia')
         }
         batch = []
+        batch_update = []
         chaves_novas = []
         prods_map = {}
 
@@ -459,14 +460,21 @@ class Command(BaseCommand):
              preco_v, custo_ref, loc_n, forn_id, aplic, pode_alt,
              cest, est_min, perm_neg, tam, cor, gen, col, cat) = row
 
+            preco_final = max(Decimal('0.00'), _dec(preco_v))
+            custo_final = max(Decimal('0.00'), _dec(custo_ref))
+
             cod_tag = f'DELPHI-{pk_d}'
             if cod_tag in existentes_codigo:
-                prods_map[pk_d] = existentes_codigo[cod_tag]
+                p_exist = existentes_codigo[cod_tag]
+                prods_map[pk_d] = p_exist.pk_chave
+                if atualizar_precos or (p_exist.preco_venda == 0 and preco_final > 0):
+                    p_exist.preco_venda = preco_final
+                    p_exist.custo_referencia = custo_final
+                    batch_update.append(p_exist)
                 continue
 
             ncm_limpo = _digits(ncm_cod).zfill(8)[:8] if _digits(ncm_cod) else '00000000'
             ncm_obj = ncms_map.get(ncm_limpo, ncm_padrao)
-            custo_final = custos_filial.get(pk_d) or _dec(custo_ref)
 
             batch.append(Produto(
                 codigo=cod_tag,
@@ -477,8 +485,8 @@ class Command(BaseCommand):
                 ncm=ncm_obj,
                 cest=_digits(cest).zfill(7)[:7] if _digits(cest) else '0000000',
                 referencia_fabrica=str(ref_fab or '').strip()[:50] or None,
-                preco_venda=max(Decimal('0.00'), _dec(preco_v)),
-                custo_referencia=max(Decimal('0.00'), custo_final),
+                preco_venda=preco_final,
+                custo_referencia=custo_final,
                 local_padrao=locais_map.get(str(loc_n or '').strip(), local_padrao),
                 fornecedor_principal=pessoas_map.get(forn_id),
                 aplicacao=str(aplic or '').strip() or None,
@@ -500,10 +508,11 @@ class Command(BaseCommand):
 
         if batch:
             Produto.objects.bulk_create(batch, batch_size=2000, ignore_conflicts=True)
+        if batch_update:
+            Produto.objects.bulk_update(batch_update, ['preco_venda', 'custo_referencia'], batch_size=2000)
 
         if chaves_novas:
             tags = [tag for _, tag in chaves_novas]
-            # Busca em blocos para evitar SQL gigante
             tag_to_pk = {}
             for i in range(0, len(tags), 5000):
                 for pk_web, cod in Produto.objects.filter(codigo__in=tags[i:i + 5000]).values_list('pk_chave', 'codigo'):
@@ -512,7 +521,7 @@ class Command(BaseCommand):
                 if tag in tag_to_pk:
                     prods_map[pk_d] = tag_to_pk[tag]
 
-        self.stdout.write(f'  -> Produtos mapeados: {len(prods_map)} (novos inseridos: {len(chaves_novas)})')
+        self.stdout.write(f'  -> Produtos mapeados: {len(prods_map)} (novos: {len(chaves_novas)}, preços atualizados: {len(batch_update)})')
         return prods_map
 
     def _migrar_codigos_barras(self, cur, prods_map: dict):
