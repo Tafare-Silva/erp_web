@@ -463,11 +463,12 @@ class Command(BaseCommand):
             preco_final = max(Decimal('0.00'), _dec(preco_v))
             custo_final = max(Decimal('0.00'), _dec(custo_ref))
 
-            cod_tag = f'DELPHI-{pk_d}'
-            if cod_tag in existentes_codigo:
-                p_exist = existentes_codigo[cod_tag]
+            cod_tag = str(pk_d)
+            p_exist = existentes_codigo.get(cod_tag) or existentes_codigo.get(f'DELPHI-{pk_d}')
+            if p_exist:
                 prods_map[pk_d] = p_exist.pk_chave
-                if atualizar_precos or (p_exist.preco_venda == 0 and preco_final > 0):
+                if p_exist.codigo != cod_tag or atualizar_precos or (p_exist.preco_venda == 0 and preco_final > 0):
+                    p_exist.codigo = cod_tag
                     p_exist.preco_venda = preco_final
                     p_exist.custo_referencia = custo_final
                     batch_update.append(p_exist)
@@ -509,7 +510,7 @@ class Command(BaseCommand):
         if batch:
             Produto.objects.bulk_create(batch, batch_size=2000, ignore_conflicts=True)
         if batch_update:
-            Produto.objects.bulk_update(batch_update, ['preco_venda', 'custo_referencia'], batch_size=2000)
+            Produto.objects.bulk_update(batch_update, ['codigo', 'preco_venda', 'custo_referencia'], batch_size=2000)
 
         if chaves_novas:
             tags = [tag for _, tag in chaves_novas]

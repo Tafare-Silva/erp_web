@@ -540,11 +540,11 @@ def api_buscar_produtos_fiscal(request):
 
     if term.isdigit():
         produtos = produtos.filter(
-            Q(pk_chave=int(term)) | Q(codigos_barras__codigo_barras__icontains=term)
+            Q(pk_chave=int(term)) | Q(codigo=term) | Q(codigos_barras__codigo_barras__icontains=term)
         )
     else:
         produtos = produtos.filter(
-            Q(nome__icontains=term) | Q(referencia_fabrica__icontains=term)
+            Q(nome__icontains=term) | Q(codigo__icontains=term) | Q(referencia_fabrica__icontains=term)
         )
 
     produtos = produtos.distinct().order_by('nome')[:20]

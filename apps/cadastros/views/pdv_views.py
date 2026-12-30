@@ -162,19 +162,18 @@ def pdv_buscar_produto(request):
     if not termo:
         return JsonResponse({'produto': None, 'erro': 'Termo vazio'})
     
-    # Tentar por código (exato)
-    try:
-        if termo.isdigit():
-            produto = Produto.objects.get(pk_chave=int(termo))
-            return JsonResponse({
-                'produto': {
-                    'id': produto.pk_chave,
-                    'nome': produto.nome,
-                    'preco': float(produto.preco_venda or 0)
-                }
-            })
-    except:
-        pass
+    # Tentar por código exato (campo codigo ou pk_chave)
+    produto = Produto.objects.filter(codigo=termo).first()
+    if not produto and termo.isdigit():
+        produto = Produto.objects.filter(pk_chave=int(termo)).first()
+    if produto:
+        return JsonResponse({
+            'produto': {
+                'id': produto.pk_chave,
+                'nome': produto.nome,
+                'preco': float(produto.preco_venda or 0)
+            }
+        })
     
     # Tentar por código de barras (exato)
     from apps.cadastros.models import CodigoBarras
@@ -193,6 +192,7 @@ def pdv_buscar_produto(request):
     from django.db.models import Q
     produtos = Produto.objects.filter(
         Q(nome__icontains=termo)
+        | Q(codigo__icontains=termo)
         | Q(referencia_fabrica__icontains=termo)
         | Q(codigos_barras__codigo_barras__icontains=termo)
     ).distinct()[:10]
